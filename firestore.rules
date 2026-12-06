@@ -1,0 +1,43 @@
+rules_version = '2';
+// 커플 달력 보안 규칙: 연결된 두 사람만 서로의 달력을 읽고 쓸 수 있습니다.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function isMember(coupleId) {
+      return signedIn() &&
+        request.auth.uid in get(/databases/$(db)/documents/couples/$(coupleId)).data.members;
+    }
+
+    // 내 프로필(연결된 달력 ID, 알림 토큰): 본인만
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // 초대 코드: 코드를 아는 사람만 단건 조회 가능(목록 조회 불가)
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid;
+      allow delete: if signedIn() && isMember(resource.data.coupleId);
+    }
+
+    match /couples/{coupleId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow create: if signedIn() && request.resource.data.members == [request.auth.uid];
+      allow update: if signedIn() && (
+        // 기존 멤버: 정보 수정 가능, 멤버 구성 변경 불가
+        (request.auth.uid in resource.data.members &&
+          request.resource.data.members == resource.data.members)
+        ||
+        // 두 번째 사람 합류: 1명뿐인 달력에 본인만 추가
+        (resource.data.members.size() == 1 &&
+          request.resource.data.members == resource.data.members.concat([request.auth.uid]) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'names', 'colors']))
+      );
+
+      // 일정·사진: 두 사람만
+      match /{sub=**} {
+        allow read, write: if isMember(coupleId);
+      }
+    }
+  }
+}

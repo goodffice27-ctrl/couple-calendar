@@ -1,0 +1,139 @@
+import { initializeApp } from 'firebase/app';
+import {
+  getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup,
+  signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut,
+} from 'firebase/auth';
+import {
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot,
+  serverTimestamp, arrayUnion,
+} from 'firebase/firestore';
+import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
+
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function genCode() {
+  const a = crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(a, (x) => CODE_CHARS[x % CODE_CHARS.length]).join('');
+}
+
+export function createFirebaseStore(cfg) {
+  const app = initializeApp(cfg.firebase);
+  const auth = getAuth(app);
+  const db = initializeFirestore(app, {
+    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+  });
+  const fail = (p) => p.catch((e) => console.error(e));
+
+  return {
+    mode: 'firebase',
+
+    onAuth(cb) {
+      return onAuthStateChanged(auth, (u) =>
+        cb(u ? { uid: u.uid, displayName: u.displayName || '', email: u.email || '' } : null));
+    },
+    signInGoogle: () => signInWithPopup(auth, new GoogleAuthProvider()),
+    signInEmail: (email, pw, create) =>
+      create ? createUserWithEmailAndPassword(auth, email, pw) : signInWithEmailAndPassword(auth, email, pw),
+    signOut: () => signOut(auth),
+
+    watchProfile(uid, cb, onErr) {
+      return onSnapshot(doc(db, 'users', uid), (s) => cb(s.exists() ? s.data() : {}), onErr);
+    },
+
+    async createCouple(uid, { name, startDate, color, bothColor }) {
+      const code = genCode();
+      const ref = doc(collection(db, 'couples'));
+      await setDoc(ref, {
+        members: [uid],
+        names: { [uid]: name },
+        colors: { [uid]: color, both: bothColor },
+        birthdays: {},
+        startDate: startDate || '',
+        inviteCode: code,
+        createdAt: serverTimestamp(),
+      });
+      await setDoc(doc(db, 'invites', code), { coupleId: ref.id, createdBy: uid, createdAt: serverTimestamp() });
+      await setDoc(doc(db, 'users', uid), { coupleId: ref.id }, { merge: true });
+      return ref.id;
+    },
+
+    async joinCouple(uid, code, { name, color }) {
+      const inv = await getDoc(doc(db, 'invites', code.trim().toUpperCase()));
+      if (!inv.exists()) throw new Error('초대 코드를 찾을 수 없습니다. 코드를 다시 확인해 주세요.');
+      const coupleId = inv.data().coupleId;
+      try {
+        await updateDoc(doc(db, 'couples', coupleId), {
+          members: arrayUnion(uid),
+          [`names.${uid}`]: name,
+          [`colors.${uid}`]: color,
+        });
+      } catch (e) {
+        throw new Error('이미 두 사람이 연결된 달력이거나 연결 권한이 없습니다.');
+      }
+      await setDoc(doc(db, 'users', uid), { coupleId }, { merge: true });
+      return coupleId;
+    },
+
+    watchCouple(id, cb, onErr) {
+      return onSnapshot(doc(db, 'couples', id), (s) => cb(s.exists() ? { id: s.id, ...s.data() } : null), onErr);
+    },
+    updateCouple: (id, patch) => fail(updateDoc(doc(db, 'couples', id), patch)),
+
+    watchEvents(id, cb, onErr) {
+      let synced = false;
+      return onSnapshot(collection(db, 'couples', id, 'events'), { includeMetadataChanges: true }, (qs) => {
+        const changes = synced
+          ? qs.docChanges()
+            .filter((c) => !c.doc.metadata.hasPendingWrites)
+            .map((c) => ({ type: c.type, ev: { id: c.doc.id, ...c.doc.data() } }))
+          : [];
+        if (!qs.metadata.fromCache) synced = true;
+        cb(qs.docs.map((d) => ({ id: d.id, ...d.data() })), { fromCache: qs.metadata.fromCache, changes });
+      }, onErr);
+    },
+
+    // 쓰기는 기다리지 않습니다: 오프라인이어도 화면에는 즉시 반영되고, 연결되면 자동 전송됩니다.
+    saveEvent(cid, ev) {
+      const { id, ...data } = ev;
+      const ref = id ? doc(db, 'couples', cid, 'events', id) : doc(collection(db, 'couples', cid, 'events'));
+      fail(setDoc(ref, data));
+      return ref.id;
+    },
+    deleteEvent: (cid, id) => fail(deleteDoc(doc(db, 'couples', cid, 'events', id))),
+
+    addPhoto(cid, data, uid) {
+      const ref = doc(collection(db, 'couples', cid, 'photos'));
+      fail(setDoc(ref, { data, createdBy: uid, createdAtMs: Date.now() }));
+      return ref.id;
+    },
+    async getPhoto(cid, id) {
+      const s = await getDoc(doc(db, 'couples', cid, 'photos', id));
+      return s.exists() ? s.data().data : null;
+    },
+    deletePhoto: (cid, id) => fail(deleteDoc(doc(db, 'couples', cid, 'photos', id))),
+
+    async pushSupported() {
+      return !!cfg.vapidKey && (await isSupported().catch(() => false));
+    },
+    async enablePush(uid) {
+      if (!cfg.vapidKey) throw new Error('알림 키(VAPID)가 아직 설정되지 않았습니다.');
+      if (!(await isSupported())) throw new Error('이 브라우저는 푸시 알림을 지원하지 않습니다.');
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') throw new Error('알림 권한이 꺼져 있습니다. 휴대폰 설정에서 허용해 주세요.');
+      return this.refreshPush(uid);
+    },
+    async refreshPush(uid, onForeground) {
+      if (!cfg.vapidKey || !(await isSupported().catch(() => false))) return null;
+      if (Notification.permission !== 'granted') return null;
+      const reg = await navigator.serviceWorker.ready;
+      const messaging = getMessaging(app);
+      const token = await getToken(messaging, { vapidKey: cfg.vapidKey, serviceWorkerRegistration: reg });
+      if (token) await setDoc(doc(db, 'users', uid), { fcmTokens: arrayUnion(token) }, { merge: true });
+      if (onForeground && !this._fg) {
+        this._fg = true;
+        onMessage(messaging, (p) => onForeground(p.notification || p.data || {}));
+      }
+      return token;
+    },
+  };
+}

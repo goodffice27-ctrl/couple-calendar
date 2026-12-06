@@ -1,0 +1,118 @@
+// 데모 모드: Firebase 설정 전, 이 기기 안에서만 동작하는 미리보기용 저장소.
+// 같은 브라우저의 두 탭을 각각 "나 / 상대" 시점으로 열면 실시간 동기화를 흉내 냅니다.
+import { toNum, toStr } from './recur.js';
+
+const KEY = 'cc-demo-v1';
+
+function localToday() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function seed() {
+  const t = toNum(localToday());
+  const d = (k) => toStr(t + k);
+  const base = { photos: [], memo: '', remind: null, repeat: 'none', notifyPending: false, nextReminderAt: null };
+  const ev = (id, o) => ({ id, ...base, endDate: o.date, ...o });
+  return {
+    couple: {
+      id: 'demo',
+      members: ['demo-a', 'demo-b'],
+      names: { 'demo-a': '민준', 'demo-b': '서연' },
+      colors: { 'demo-a': '#4C6EF5', 'demo-b': '#F06595', both: '#845EF7' },
+      birthdays: { 'demo-b': d(9).slice(5) },
+      startDate: toStr(t - 279),
+      inviteCode: 'DEMO26',
+    },
+    events: [
+      ev('e1', { title: '저녁 데이트', date: d(0), allDay: false, time: '19:00', endTime: '21:30', owner: 'both', memo: '성수동 파스타집 예약 완료', remind: 60, createdBy: 'demo-a', updatedBy: 'demo-a' }),
+      ev('e2', { title: '팀 회식', date: d(2), allDay: false, time: '18:30', endTime: '21:00', owner: 'demo-a', createdBy: 'demo-a', updatedBy: 'demo-a' }),
+      ev('e3', { title: '필라테스', date: d(-3), allDay: false, time: '07:30', endTime: '08:20', owner: 'demo-b', repeat: 'weekly', createdBy: 'demo-b', updatedBy: 'demo-b' }),
+      ev('e4', { title: '부산 여행', date: d(12), endDate: d(14), allDay: true, owner: 'both', memo: 'KTX 08:00 출발', remind: 1440, createdBy: 'demo-b', updatedBy: 'demo-b' }),
+      ev('e5', { title: '엄마 생신 저녁', date: d(5), allDay: false, time: '12:00', endTime: '14:00', owner: 'demo-b', createdBy: 'demo-b', updatedBy: 'demo-b' }),
+    ],
+    photos: {},
+  };
+}
+
+export function createDemoStore() {
+  const listeners = new Set();
+  const load = () => {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { s = null; }
+    if (!s) { s = seed(); localStorage.setItem(KEY, JSON.stringify(s)); }
+    return s;
+  };
+  const emit = () => listeners.forEach((f) => f());
+  const save = (s) => { localStorage.setItem(KEY, JSON.stringify(s)); emit(); };
+  window.addEventListener('storage', (e) => { if (e.key === KEY) emit(); });
+  const uid = sessionStorage.getItem('cc-demo-uid') || 'demo-a';
+  const sub = (fn) => { listeners.add(fn); fn(); return () => listeners.delete(fn); };
+
+  return {
+    mode: 'demo',
+    onAuth(cb) { setTimeout(() => cb({ uid, displayName: '', email: '' }), 0); return () => {}; },
+    signInGoogle: async () => {},
+    signInEmail: async () => {},
+    signOut: async () => { localStorage.removeItem(KEY); location.reload(); },
+    switchUser() {
+      sessionStorage.setItem('cc-demo-uid', uid === 'demo-a' ? 'demo-b' : 'demo-a');
+      location.reload();
+    },
+    watchProfile(u, cb) { setTimeout(() => cb({ coupleId: 'demo' }), 0); return () => {}; },
+    watchCouple(id, cb) { return sub(() => cb(load().couple)); },
+    updateCouple(id, patch) {
+      const s = load();
+      for (const [k, v] of Object.entries(patch)) {
+        const parts = k.split('.');
+        let o = s.couple;
+        while (parts.length > 1) { const p = parts.shift(); o[p] = o[p] || {}; o = o[p]; }
+        o[parts[0]] = v;
+      }
+      save(s);
+    },
+    watchEvents(id, cb) {
+      let prev = null;
+      return sub(() => {
+        const evs = load().events;
+        const changes = [];
+        if (prev) {
+          for (const e of evs) {
+            const p = prev.get(e.id);
+            if (!p) changes.push({ type: 'added', ev: e });
+            else if (JSON.stringify(p) !== JSON.stringify(e)) changes.push({ type: 'modified', ev: e });
+          }
+        }
+        prev = new Map(evs.map((e) => [e.id, e]));
+        cb(JSON.parse(JSON.stringify(evs)), { fromCache: false, changes });
+      });
+    },
+    saveEvent(cid, ev) {
+      const s = load();
+      const id = ev.id || 'e' + Date.now().toString(36);
+      const i = s.events.findIndex((e) => e.id === id);
+      const data = { ...ev, id };
+      if (i >= 0) s.events[i] = data; else s.events.push(data);
+      save(s);
+      return id;
+    },
+    deleteEvent(cid, id) { const s = load(); s.events = s.events.filter((e) => e.id !== id); save(s); },
+    addPhoto(cid, data) {
+      const s = load();
+      const id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      s.photos[id] = data;
+      try { save(s); } catch { delete s.photos[id]; throw new Error('데모 저장 공간이 부족합니다.'); }
+      return id;
+    },
+    async getPhoto(cid, id) { return load().photos[id] || null; },
+    deletePhoto(cid, id) { const s = load(); delete s.photos[id]; save(s); },
+    async pushSupported() { return 'Notification' in window; },
+    async enablePush() {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') throw new Error('알림 권한이 꺼져 있습니다.');
+      new Notification('우리 달력', { body: '알림이 이렇게 표시됩니다. (데모)' });
+      return 'demo';
+    },
+    async refreshPush() { return null; },
+  };
+}
