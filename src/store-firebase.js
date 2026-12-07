@@ -6,11 +6,16 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot,
-  serverTimestamp, arrayUnion,
+  serverTimestamp, arrayUnion, Timestamp,
 } from 'firebase/firestore';
 import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const INVITE_DAYS = 7;
+const inviteData = (coupleId, uid) => ({
+  coupleId, createdBy: uid, createdAt: serverTimestamp(),
+  expiresAt: Timestamp.fromMillis(Date.now() + INVITE_DAYS * 86400000),
+});
 function genCode() {
   const a = crypto.getRandomValues(new Uint8Array(6));
   return Array.from(a, (x) => CODE_CHARS[x % CODE_CHARS.length]).join('');
@@ -50,15 +55,20 @@ export function createFirebaseStore(cfg) {
         birthdays: {},
         startDate: startDate || '',
         inviteCode: code,
+        inviteExpiresAtMs: Date.now() + INVITE_DAYS * 86400000,
         createdAt: serverTimestamp(),
       });
-      await setDoc(doc(db, 'invites', code), { coupleId: ref.id, createdBy: uid, createdAt: serverTimestamp() });
+      await setDoc(doc(db, 'invites', code), inviteData(ref.id, uid));
       await setDoc(doc(db, 'users', uid), { coupleId: ref.id }, { merge: true });
       return ref.id;
     },
 
     async joinCouple(uid, code, { name, color }) {
-      const inv = await getDoc(doc(db, 'invites', code.trim().toUpperCase()));
+      const c = code.trim().toUpperCase();
+      let inv;
+      try { inv = await getDoc(doc(db, 'invites', c)); } catch (e) {
+        throw new Error('만료되었거나 사용할 수 없는 초대 코드입니다. 상대에게 새 코드를 요청해 주세요.');
+      }
       if (!inv.exists()) throw new Error('초대 코드를 찾을 수 없습니다. 코드를 다시 확인해 주세요.');
       const coupleId = inv.data().coupleId;
       try {
@@ -71,7 +81,21 @@ export function createFirebaseStore(cfg) {
         throw new Error('이미 두 사람이 연결된 달력이거나 연결 권한이 없습니다.');
       }
       await setDoc(doc(db, 'users', uid), { coupleId }, { merge: true });
+      // 합류 완료: 초대 코드 즉시 폐기
+      await deleteDoc(doc(db, 'invites', c)).catch(() => {});
+      await updateDoc(doc(db, 'couples', coupleId), { inviteCode: '', inviteExpiresAtMs: 0 }).catch(() => {});
       return coupleId;
+    },
+
+    // 새 초대 코드 발급(기존 코드는 폐기)
+    async regenerateInvite(uid, couple) {
+      const code = genCode();
+      await setDoc(doc(db, 'invites', code), inviteData(couple.id, uid));
+      if (couple.inviteCode) await deleteDoc(doc(db, 'invites', couple.inviteCode)).catch(() => {});
+      await updateDoc(doc(db, 'couples', couple.id), {
+        inviteCode: code, inviteExpiresAtMs: Date.now() + INVITE_DAYS * 86400000,
+      });
+      return code;
     },
 
     watchCouple(id, cb, onErr) {

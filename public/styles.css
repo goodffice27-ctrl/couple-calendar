@@ -181,3 +181,5 @@ textarea { border: 0; background: var(--soft); border-radius: 12px; padding: 12p
 .viewer-x { position: absolute; top: calc(var(--safe-t) + 12px); right: 14px; color: #fff; font-size: 32px; width: 44px; height: 44px; }
 #toast { position: fixed; left: 50%; bottom: calc(var(--safe-b) + 96px); transform: translate(-50%, 20px); background: rgba(25,27,31,.92); color: #fff; padding: 11px 16px; border-radius: 12px; font-size: 14px; opacity: 0; pointer-events: none; transition: .2s; z-index: 50; max-width: calc(100% - 40px); text-align: center; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+.big-code.expired { color: var(--sub); letter-spacing: 0; font-size: 22px; }
+.sheet-body .link { margin-top: 10px; font-size: 14px; }

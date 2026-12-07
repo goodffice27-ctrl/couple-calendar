@@ -96,6 +96,13 @@ export function createDemoStore() {
       save(s);
       return id;
     },
+    async regenerateInvite() {
+      const s = load();
+      s.couple.inviteCode = Math.random().toString(36).slice(2, 8).toUpperCase();
+      s.couple.inviteExpiresAtMs = Date.now() + 7 * 86400000;
+      save(s);
+      return s.couple.inviteCode;
+    },
     deleteEvent(cid, id) { const s = load(); s.events = s.events.filter((e) => e.id !== id); save(s); },
     addPhoto(cid, data) {
       const s = load();

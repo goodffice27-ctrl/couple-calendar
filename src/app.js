@@ -277,7 +277,7 @@ function render() {
       <button class="icon" data-act="settings" aria-label="설정">${ICON.gear}</button>
     </div>
   </header>
-  ${!pName ? `<button class="invite-banner" data-act="invite">상대를 초대해 주세요 · 초대 코드 <b>${esc(S.couple.inviteCode || '')}</b></button>` : ''}
+  ${!pName ? `<button class="invite-banner" data-act="invite">상대를 초대해 주세요 · 초대 코드 보기</button>` : ''}
   <div class="monthbar">
     <button class="icon" data-act="prev" aria-label="이전 달">${ICON.left}</button>
     <h1>${S.y}년 ${S.m + 1}월</h1>
@@ -534,23 +534,39 @@ async function viewPhoto(p) {
 
 // ---------- 초대 ----------
 function openInvite() {
-  const code = S.couple?.inviteCode || '';
+  const c = S.couple || {};
+  const code = c.inviteCode || '';
+  const exp = c.inviteExpiresAtMs || 0;
+  const valid = code && (!exp || exp > Date.now());
+  const expTxt = exp ? `${fmtDate(new Date(exp).toISOString().slice(0, 10), false)}까지 유효` : '';
   const msg = `${APP_NAME}에 초대합니다 ♥\n앱 주소: ${location.origin}${location.pathname}\n초대 코드: ${code}`;
   openSheet(`
     <div class="sheet-body center-text">
       <h3>상대를 초대해 주세요</h3>
-      <p class="muted">상대방이 앱에 로그인한 뒤 아래 코드를 입력하면 달력이 연결됩니다.</p>
-      <div class="big-code">${esc(code)}</div>
-      <div class="row gap">
+      <p class="muted">상대방이 앱에 로그인한 뒤 아래 코드를 입력하면 달력이 연결됩니다.<br>코드는 연결이 끝나면 자동으로 폐기됩니다.</p>
+      <div class="big-code ${valid ? '' : 'expired'}">${valid ? esc(code) : '만료됨'}</div>
+      <p class="muted small">${valid ? esc(expTxt) : '새 코드를 발급해 주세요'}</p>
+      ${valid ? `<div class="row gap">
         <button class="btn wide" data-x="copy">코드 복사</button>
         <button class="btn primary wide" data-x="share">공유하기</button>
-      </div>
+      </div>` : ''}
+      <button class="link" data-x="regen">새 코드 발급</button>
     </div>`, (root) => {
-    root.querySelector('[data-x=copy]').onclick = () => navigator.clipboard.writeText(code).then(() => toast('복사했습니다'));
-    root.querySelector('[data-x=share]').onclick = () => {
+    const on = (x, fn) => { const el = root.querySelector(`[data-x=${x}]`); if (el) el.onclick = fn; };
+    on('copy', () => navigator.clipboard.writeText(code).then(() => toast('복사했습니다')));
+    on('share', () => {
       if (navigator.share) navigator.share({ text: msg }).catch(() => {});
       else navigator.clipboard.writeText(msg).then(() => toast('초대 문구를 복사했습니다'));
-    };
+    });
+    on('regen', async (e) => {
+      e.currentTarget.disabled = true;
+      try {
+        await store.regenerateInvite(me(), S.couple);
+        closeSheet();
+        setTimeout(openInvite, 300);
+        toast('새 코드를 발급했습니다. 이전 코드는 더 이상 쓸 수 없습니다.');
+      } catch (er) { toast(er.message || '발급하지 못했습니다.'); e.currentTarget.disabled = false; }
+    });
   });
 }
 
@@ -595,7 +611,7 @@ function openSettings() {
       <label class="field row between"><span>처음 만난 날</span><input type="date" name="start" value="${esc(c.startDate || '')}"></label>
       ${pid ? `<div class="field"><span>${esc(nameOf(pid))} 일정 색</span>${swatches(pid)}</div>` : ''}
       <div class="field"><span>함께하는 일정 색</span>${swatches('both')}</div>
-      <div class="field row between"><span>연결 상태</span>${pid ? `<span class="muted">${esc(nameOf(pid))}님과 연결됨</span>` : `<button class="btn small" data-x="invite">초대 코드 ${esc(c.inviteCode || '')}</button>`}</div>
+      <div class="field row between"><span>연결 상태</span>${pid ? `<span class="muted">${esc(nameOf(pid))}님과 연결됨</span>` : `<button class="btn small" data-x="invite">초대 코드 보기</button>`}</div>
       <h4>알림·설치</h4>
       <div class="field row between"><span>푸시 알림</span><button class="btn small" data-x="push">${typeof Notification !== 'undefined' && Notification.permission === 'granted' ? '알림 켜짐 · 다시 등록' : '알림 켜기'}</button></div>
       ${deferredInstall ? '<div class="field row between"><span>홈 화면에 설치</span><button class="btn small primary" data-x="install">설치</button></div>' : ''}

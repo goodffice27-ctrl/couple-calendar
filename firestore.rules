@@ -13,10 +13,12 @@ service cloud.firestore {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
 
-    // 초대 코드: 코드를 아는 사람만 단건 조회 가능(목록 조회 불가)
+    // 초대 코드: 코드를 아는 사람만, 유효기간(7일) 안에서 단건 조회 가능(목록 조회 불가)
     match /invites/{code} {
-      allow get: if signedIn();
-      allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid;
+      allow get: if signedIn() && resource.data.expiresAt > request.time;
+      allow create: if signedIn() &&
+        request.resource.data.createdBy == request.auth.uid &&
+        isMember(request.resource.data.coupleId);
       allow delete: if signedIn() && isMember(resource.data.coupleId);
     }
 
