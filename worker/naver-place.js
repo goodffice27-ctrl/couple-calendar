@@ -206,7 +206,21 @@ function cors(origin) {
 }
 const json = (obj, status, origin, extra = {}) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...cors(origin), ...extra } });
 
+// 예약 실행: GitHub의 알림 발송 작업(notify)을 정해진 간격으로 깨운다.
+// GH_TOKEN(Actions 쓰기 권한만 가진 토큰)은 Cloudflare 비밀 변수로만 보관한다.
+async function wakeNotify(env) {
+  if (!env.GH_TOKEN) { console.log('GH_TOKEN 없음: 건너뜀'); return 0; }
+  const r = await fetch('https://api.github.com/repos/goodffice27-ctrl/couple-calendar/actions/workflows/notify.yml/dispatches', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${env.GH_TOKEN}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'naljabgo-cron', 'content-type': 'application/json' },
+    body: JSON.stringify({ ref: 'main' }),
+  });
+  console.log('notify 실행 요청:', r.status);
+  return r.status;
+}
+
 export default {
+  async scheduled(event, env, ctx) { ctx.waitUntil(wakeNotify(env)); },
   async fetch(req, env, ctx) {
     const origin = req.headers.get('origin') || '';
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
