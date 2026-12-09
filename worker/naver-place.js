@@ -9,6 +9,7 @@ const ALLOW_ORIGINS = [
   'http://127.0.0.1:8080',
 ];
 const NAVER_HOST = /(^|\.)naver\.(me|com)$/i;
+const GOOGLE_HOST = /^(maps\.app\.goo\.gl|goo\.gl|(www\.|maps\.)?google\.(com|co\.kr))$/i;
 const UA = 'Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
 
@@ -154,6 +155,51 @@ export function parsePlaceHtml(html, id) {
   };
 }
 
+// ---------- 구글 지도 공유 링크: 상호와 위치만 (주소는 앱에서 카카오 지도로 채움) ----------
+const OLC = '23456789CFGHJMPQRVWX';
+export function decodePlusCode(code) {
+  const c = String(code).toUpperCase().replace('+', '');
+  if (c.length < 10 || [...c].some((ch) => !OLC.includes(ch))) return null;
+  let lat = -90, lng = -180, res = 400;
+  for (let i = 0; i < 10; i += 2) { res /= 20; lat += OLC.indexOf(c[i]) * res; lng += OLC.indexOf(c[i + 1]) * res; }
+  let latRes = res, lngRes = res;
+  for (let i = 10; i < c.length; i++) {
+    latRes /= 5; lngRes /= 4;
+    const d = OLC.indexOf(c[i]);
+    lat += Math.floor(d / 4) * latRes; lng += (d % 4) * lngRes;
+  }
+  return { lat: Number((lat + latRes / 2).toFixed(7)), lng: Number((lng + lngRes / 2).toFixed(7)) };
+}
+export function parseGoogleUrl(u) {
+  const url = new URL(u);
+  const m = url.pathname.match(/\/maps\/place\/([^/]+)/);
+  const name = m ? decodeURIComponent(m[1].replace(/\+/g, ' ')).trim() : '';
+  const path = decodeURIComponent(url.pathname);
+  let pos = null;
+  const d = path.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+  if (d) pos = { lat: Number(d[1]), lng: Number(d[2]) };
+  if (!pos) { const pc = path.match(/!20s([23456789CFGHJMPQRVWX]{8}\+[23456789CFGHJMPQRVWX]{2,5})/i); if (pc) pos = decodePlusCode(pc[1]); }
+  if (!pos) { const at = path.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/); if (at) pos = { lat: Number(at[1]), lng: Number(at[2]) }; }
+  return { name, pos };
+}
+async function resolveGoogle(input) {
+  let url = input;
+  for (let i = 0; i < 6; i++) {
+    const u = new URL(url);
+    if (u.protocol !== 'https:' || !GOOGLE_HOST.test(u.hostname)) throw new Error('구글 지도 링크가 아닙니다');
+    if (/\/maps\/place\//.test(u.pathname)) {
+      const { name, pos } = parseGoogleUrl(url);
+      if (!name) throw new Error('장소 이름을 찾지 못했습니다');
+      return { source: 'google', name, category: '', cat: '', address: '', jibun: '', phone: '', lat: pos ? pos.lat : null, lng: pos ? pos.lng : null, hours: '', breakTime: '', lastOrder: '', photos: [], photosFrom: '' };
+    }
+    const r = await fetch(u, { redirect: 'manual', headers: { 'user-agent': UA, 'accept-language': 'ko-KR,ko;q=0.9' } });
+    const loc = r.headers.get('location');
+    if (!loc) break;
+    url = new URL(loc, u).toString();
+  }
+  throw new Error('구글 지도 앱의 공유 링크만 지원합니다');
+}
+
 function cors(origin) {
   const ok = ALLOW_ORIGINS.includes(origin);
   return { 'access-control-allow-origin': ok ? origin : ALLOW_ORIGINS[0], vary: 'Origin', 'access-control-allow-methods': 'GET, OPTIONS' };
@@ -170,6 +216,7 @@ export default {
     const m = q.match(/https:\/\/[^\s"'<>]+/);
     if (!m) return json({ error: '네이버 링크를 넣어 주세요' }, 400, origin);
     try {
+      if (GOOGLE_HOST.test(new URL(m[0]).hostname)) return json(await resolveGoogle(m[0]), 200, origin);
       const id = await resolveId(m[0]);
       const cache = caches.default;
       const key = new Request(`https://cache.local/place/${id}`);

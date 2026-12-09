@@ -164,6 +164,18 @@ export async function geocode({ address, name }) {
   return { ...hit, ...parseRegion(address), address };
 }
 
+// 좌표 → 주소 (카카오 지도). 실패하면 빈 문자열
+export async function reverseGeocode(lat, lng) {
+  try {
+    const kakao = await kakaoOrNull();
+    if (!kakao) return '';
+    const geocoder = new kakao.maps.services.Geocoder();
+    const r = await new Promise((res) => geocoder.coord2Address(lng, lat, (d, st) => res(st === kakao.maps.services.Status.OK ? d : null)));
+    const x = r && r[0];
+    return x ? ((x.road_address && x.road_address.address_name) || (x.address && x.address.address_name) || '') : '';
+  } catch { return ''; }
+}
+
 // ---------- 지도 어댑터 ----------
 // 공통 인터페이스: setView, panTo, setMe, setMarkers, setCircle, setLine, fit, destroy
 const pinHtml = (label, color, dim) => `<div class="map-pin${dim ? ' dim' : ''}" style="--c:${color}"><span>${label}</span></div>`;
