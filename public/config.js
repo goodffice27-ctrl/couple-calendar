@@ -16,5 +16,5 @@ self.APP_CONFIG = {
   // 카카오 JavaScript 키: 카카오맵 지도·주소검색·카카오내비 실행에 사용합니다.
   // (developers.kakao.com > 내 애플리케이션 > 앱 키 > JavaScript 키)
   // 비워 두면 OpenStreetMap 지도로 동작하고, 카카오내비 버튼은 카카오맵 길찾기로 대신 열립니다.
-  kakaoJsKey: '',
+  kakaoJsKey: '7c8acf04d0cbdd6db92ebc67a6aff9e5',
 };
