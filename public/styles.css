@@ -373,3 +373,6 @@ html.app-locked, html.app-locked body { overflow: hidden; }
 .pl-info a { color: inherit; font-weight: 600; }
 .field > textarea[name=hours], .field > textarea[name=breakTime] { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; resize: vertical; }
 .map-hint { margin: 8px 16px 0; }
+.map-ic { width: 30px; height: 40px; cursor: pointer; filter: drop-shadow(0 2px 3px rgba(0,0,0,.3)); line-height: 0; }
+.map-ic.dim { opacity: .5; }
+.leaflet-marker-icon .map-ic { transform: translate(-50%, -100%); display: inline-block; }

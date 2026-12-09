@@ -178,7 +178,9 @@ export async function reverseGeocode(lat, lng) {
 
 // ---------- 지도 어댑터 ----------
 // 공통 인터페이스: setView, panTo, setMe, setMarkers, setCircle, setLine, fit, destroy
-const pinHtml = (label, color, dim) => `<div class="map-pin${dim ? ' dim' : ''}" style="--c:${color}"><span>${label}</span></div>`;
+const pinHtml = (label, color, dim, icon) => (icon
+  ? `<div class="map-ic${dim ? ' dim' : ''}" title="${label}" aria-label="${label}"><svg viewBox="0 0 30 40" width="30" height="40"><path d="M15 1.5C7.5 1.5 1.5 7.4 1.5 14.7c0 9.6 11.2 21.6 12.6 23.1a1.2 1.2 0 0 0 1.8 0c1.4-1.5 12.6-13.5 12.6-23.1C28.5 7.4 22.5 1.5 15 1.5z" fill="${color}" stroke="#fff" stroke-width="2"/><circle cx="15" cy="14.5" r="5" fill="#fff"/></svg></div>`
+  : `<div class="map-pin${dim ? ' dim' : ''}" style="--c:${color}"><span>${label}</span></div>`);
 const meHtml = '<div class="map-me"><span></span></div>';
 const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -200,7 +202,7 @@ export async function createMap(el, { lat, lng, zoom = 14 }) {
         pins.forEach((p) => p.setMap(null));
         pins = list.map((m) => {
           const div = document.createElement('div');
-          div.innerHTML = pinHtml(escHtml(m.label), m.color, m.dim);
+          div.innerHTML = pinHtml(escHtml(m.label), m.color, m.dim, m.icon);
           div.onclick = () => onClick && onClick(m.id);
           const o = new K.CustomOverlay({ position: new K.LatLng(m.lat, m.lng), content: div, yAnchor: 1, zIndex: 3 });
           o.setMap(map);
@@ -241,7 +243,7 @@ export async function createMap(el, { lat, lng, zoom = 14 }) {
     setMarkers(list, onClick) {
       pins.forEach((p) => p.remove());
       pins = list.map((m) => L.marker([m.lat, m.lng], {
-        icon: L.divIcon({ html: pinHtml(escHtml(m.label), m.color, m.dim), className: '', iconSize: null, iconAnchor: [0, 0] }),
+        icon: L.divIcon({ html: pinHtml(escHtml(m.label), m.color, m.dim, m.icon), className: '', iconSize: null, iconAnchor: [0, 0] }),
       }).on('click', () => onClick && onClick(m.id)).addTo(map));
     },
     setCircle(a, b, r) {

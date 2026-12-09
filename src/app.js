@@ -1173,7 +1173,7 @@ function refreshPlaceMap(fit) {
   const { near } = nearItems();
   // 지도에는 다녀온 곳을 포함해 저장된 모든 장소를 핀으로 표시하고, 핀을 누르면 카카오내비를 바로 실행합니다
   const all = S.places.filter((p) => p.lat != null && p.lng != null);
-  mapCtl.setMarkers(all.map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, label: p.name, color: STATUS_COLOR[p.status] || '#868E96' })), (id) => {
+  mapCtl.setMarkers(all.map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, label: p.name, icon: true, color: STATUS_COLOR[p.status] || '#868E96' })), (id) => {
     const p = S.places.find((x) => x.id === id);
     if (!p) return;
     toast(`'${p.name}' 카카오내비를 실행합니다`);
