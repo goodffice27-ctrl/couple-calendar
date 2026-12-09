@@ -936,7 +936,8 @@ function photoPicker(root, photos, removed, input) {
 }
 function savePhotos(photos, removed) {
   const cid = S.couple.id;
-  const out = photos.map((p) => (p.id ? { id: p.id, thumb: p.thumb } : { id: store.addPhoto(cid, p.full, me()), thumb: p.thumb }));
+  const out = photos.map((p) => (p.ext ? { ext: true, thumb: p.thumb, full: p.full || p.thumb }
+    : p.id ? { id: p.id, thumb: p.thumb } : { id: store.addPhoto(cid, p.full, me()), thumb: p.thumb }));
   for (const id of removed) store.deletePhoto(cid, id);
   return out;
 }
@@ -1238,6 +1239,11 @@ function openPlace(id) {
       <div class="pl-sub">${esc([p.category, regionLabel(p)].filter(Boolean).join(' · '))}${dist ? ` · 내 위치에서 ${dist}` : ''}</div>
       ${p.status === 'visited' ? `<div class="pl-sub">${stars(p.rating)} ${p.visitedDate ? `${esc(p.visitedDate.replace(/-/g, '.'))} 방문` : ''}</div>` : ''}
       ${p.address ? `<div class="pl-addr"><span>${esc(p.address)}</span><button class="link" data-x="copy">복사</button></div>` : ''}
+      ${p.phone || p.hours || p.breakTime ? `<dl class="pl-info">
+        ${p.phone ? `<dt>연락처</dt><dd><a href="tel:${esc(p.phone.replace(/[^\d+]/g, ''))}">${esc(p.phone)}</a></dd>` : ''}
+        ${p.hours ? `<dt>영업시간</dt><dd>${esc(p.hours).replace(/\n/g, '<br>')}</dd>` : ''}
+        ${p.breakTime ? `<dt>브레이크타임</dt><dd>${esc(p.breakTime).replace(/\n/g, '<br>')}</dd>` : ''}
+      </dl>` : ''}
       ${p.memo ? `<div class="pl-memo">${linkify(p.memo)}</div>` : ''}
       <div class="pl-actions">
         ${p.lat != null ? '<button class="btn primary" data-x="nav">길안내 시작</button><button class="btn kakao" data-x="knavi">카카오내비</button><a class="btn" href="' + esc(kakaoMapRouteUrl(p)) + '" target="_blank" rel="noopener noreferrer">카카오맵 길찾기</a>' : ''}
@@ -1264,7 +1270,7 @@ function openPlace(id) {
     });
     on('del', () => {
       if (!confirm(`'${p.name}'을(를) 앨범에서 삭제할까요?`)) return;
-      for (const ph of p.photos || []) store.deletePhoto(S.couple.id, ph.id);
+      for (const ph of p.photos || []) if (ph.id) store.deletePhoto(S.couple.id, ph.id);
       store.delDoc(S.couple.id, `places/${p.id}`);
       closeSheet();
       toast('삭제했습니다');
@@ -1276,7 +1282,7 @@ function openPlace(id) {
 
 function openPlaceEditor(place, preset) {
   const isNew = !place;
-  const d = { name: '', url: '', address: '', category: '맛집', status: 'want', rating: 0, visitedDate: '', memo: '', photos: [], ...(place || {}), ...(preset || {}) };
+  const d = { name: '', url: '', address: '', phone: '', hours: '', breakTime: '', category: '맛집', status: 'want', rating: 0, visitedDate: '', memo: '', photos: [], ...(place || {}), ...(preset || {}) };
   const photos = [...(d.photos || [])];
   const removed = [];
   let manualPos = null;
@@ -1288,12 +1294,15 @@ function openPlaceEditor(place, preset) {
       <button type="submit" class="link strong">저장</button>
     </div>
     ${isNew ? `<div class="paste-box">
-      <textarea name="paste" rows="2" placeholder="네이버 지도 '공유' 내용을 붙여 넣으세요 (장소명·주소·링크 자동 입력)"></textarea>
+      <textarea name="paste" rows="2" placeholder="네이버 지도 '공유' 링크를 붙여 넣으세요 (상호·주소·연락처·영업시간·사진 자동 입력)"></textarea>
       <button type="button" class="btn small" data-x="parse">가져오기</button>
     </div>` : ''}
     <input class="title-input" name="name" placeholder="장소 이름" value="${esc(d.name)}" maxlength="60" required>
     <label class="field row between"><span>주소</span><input name="address" value="${esc(d.address)}" placeholder="예: 서울 성동구 서울숲2길 32"></label>
-    <label class="field row between"><span>네이버 링크</span><input name="url" value="${esc(d.url)}" placeholder="https://naver.me/…" inputmode="url"></label>
+    <div class="field row between"><span>네이버 링크</span><span class="url-row"><input name="url" value="${esc(d.url)}" placeholder="https://naver.me/…" inputmode="url"><button type="button" class="btn small" data-x="refetch">불러오기</button></span></div>
+    <label class="field row between"><span>연락처</span><input name="phone" value="${esc(d.phone || '')}" placeholder="02-123-4567" inputmode="tel" maxlength="30"></label>
+    <label class="field"><span>영업시간</span><textarea name="hours" rows="2" maxlength="300" placeholder="예: 월~토 11:00~22:00">${esc(d.hours || '')}</textarea></label>
+    <label class="field"><span>브레이크타임</span><textarea name="breakTime" rows="1" maxlength="200" placeholder="예: 평일 15:00~17:00">${esc(d.breakTime || '')}</textarea></label>
     <div class="field"><span>분류</span><div class="chips-row tight">${CATS.map((c) => `<label class="fchip-r"><input type="radio" name="category" value="${c}" ${d.category === c ? 'checked' : ''}><span>${c}</span></label>`).join('')}</div></div>
     <div class="seg" role="radiogroup" style="margin-top:12px">
       ${Object.entries(STATUS).map(([v, l]) => `<label style="--c:${STATUS_COLOR[v]}"><input type="radio" name="status" value="${v}" ${d.status === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}
@@ -1320,15 +1329,55 @@ function openPlaceEditor(place, preset) {
     f.querySelectorAll('[name=status]').forEach((r) => { r.onchange = syncStatus; });
     syncStatus();
     photoPicker(root, photos, removed, f.file);
+    const redrawPhotos = () => photoPicker(root, photos, removed, f.file);
+    let naverPos = null;
     const fill = (x) => {
       if (x.name) f.name.value = x.name;
       if (x.address) f.address.value = x.address;
       if (x.url) f.url.value = x.url;
       if (!x.name && !x.address && !x.url) toast('장소 정보를 찾지 못했어요. 직접 입력해 주세요.');
     };
+    // 네이버 장소 정보 서버(Cloudflare)로 상호·주소·연락처·영업시간·사진을 채웁니다
+    const fetchNaver = async (text, btn) => {
+      const link = (String(text).match(/https:\/\/[^\s]+/) || [''])[0];
+      if (!CFG.placeApi || !link || !/naver\.(me|com)/.test(link)) return false;
+      if (btn) { btn.disabled = true; btn.textContent = '불러오는 중…'; }
+      try {
+        const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+        const r = await fetch(`${CFG.placeApi}?url=${encodeURIComponent(link)}`, { signal: ctl.signal });
+        clearTimeout(t);
+        const x = await r.json().catch(() => ({}));
+        if (!r.ok || !x.name) throw new Error(x.error || '정보를 가져오지 못했습니다');
+        f.name.value = x.name;
+        if (x.address) f.address.value = x.address;
+        f.url.value = link;
+        if (x.phone) f.phone.value = x.phone;
+        if (x.hours) f.hours.value = x.hours;
+        f.breakTime.value = x.breakTime || '';
+        const cr = f.querySelector(`[name=category][value="${x.cat}"]`); if (cr) cr.checked = true;
+        if (x.lat != null && x.lng != null) { naverPos = { lat: x.lat, lng: x.lng }; root.querySelector('.pos-txt').textContent = '네이버 지도 위치 확인됨'; }
+        const have = new Set(photos.map((p) => p.full || p.thumb));
+        for (const ph of x.photos || []) if (photos.length < 10 && !have.has(ph.full)) photos.push({ ext: true, thumb: ph.thumb, full: ph.full });
+        redrawPhotos();
+        toast(`'${x.name}' 정보를 불러왔어요${(x.photos || []).length ? ` · 사진 ${x.photos.length}장` : ''}. 확인 후 저장해 주세요.`, 3500);
+        return true;
+      } catch (e) {
+        toast(e.name === 'AbortError' ? '응답이 늦어 중단했어요. 잠시 후 다시 시도해 주세요.' : e.message, 3500);
+        return false;
+      } finally { if (btn) { btn.disabled = false; btn.textContent = btn.dataset.x === 'parse' ? '가져오기' : '불러오기'; } }
+    };
     const parseBtn = root.querySelector('[data-x=parse]');
-    if (parseBtn) parseBtn.onclick = () => fill(parseShared(f.paste.value));
-    if (preset && (preset.name || preset.address || preset.url) && isNew) toast('네이버 지도에서 받은 정보를 채웠어요. 확인 후 저장해 주세요.', 3500);
+    if (parseBtn) parseBtn.onclick = async () => {
+      const shared = parseShared(f.paste.value);
+      fill(shared);
+      await fetchNaver(f.paste.value, parseBtn);
+    };
+    const refetchBtn = root.querySelector('[data-x=refetch]');
+    refetchBtn.onclick = () => { if (!f.url.value.trim()) return toast('네이버 링크를 먼저 넣어 주세요'); fetchNaver(f.url.value, refetchBtn).then((ok) => { if (!ok && !CFG.placeApi) toast('장소 정보 서버가 아직 연결되지 않았습니다'); }); };
+    if (preset && (preset.name || preset.address || preset.url) && isNew) {
+      if (preset.url && CFG.placeApi) fetchNaver(preset.url, refetchBtn);
+      else toast('네이버 지도에서 받은 정보를 채웠어요. 확인 후 저장해 주세요.', 3500);
+    }
     root.querySelector('[data-x=cancel]').onclick = () => closeSheet();
     root.querySelector('[data-x=here]').onclick = async () => {
       try { manualPos = await getPosition(); root.querySelector('.pos-txt').textContent = '현재 위치로 지정됨'; } catch (e) { toast(e.message); }
@@ -1345,6 +1394,7 @@ function openPlaceEditor(place, preset) {
       btn.disabled = true;
       let loc = { lat: d.lat ?? null, lng: d.lng ?? null, ...parseRegion(address) };
       if (manualPos) loc = { ...loc, lat: manualPos.lat, lng: manualPos.lng };
+      else if (naverPos) loc = { ...loc, lat: naverPos.lat, lng: naverPos.lng };
       else if (address !== (place ? place.address : '') || d.lat == null) {
         toast('주소로 위치를 확인하는 중…');
         const g = await Promise.race([geocode({ address, name }).catch(() => null), new Promise((r) => setTimeout(() => r(null), 9000))]);
@@ -1356,7 +1406,7 @@ function openPlaceEditor(place, preset) {
       const visited = f.status.value === 'visited';
       const now = Date.now();
       const data = {
-        name, url, address, category: f.category.value || '기타', status: f.status.value,
+        name, url, address, phone: f.phone.value.trim(), hours: f.hours.value.trim(), breakTime: f.breakTime.value.trim(), category: f.category.value || '기타', status: f.status.value,
         rating: visited ? rating : 0, visitedDate: visited ? f.visitedDate.value : '',
         memo: f.memo.value.trim(), photos: saved,
         lat: loc.lat, lng: loc.lng, r1: loc.r1 || '', r2: loc.r2 || '',

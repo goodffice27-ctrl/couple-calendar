@@ -1,0 +1,185 @@
+// 날잡고 · 네이버 장소 정보 가져오기 (Cloudflare Worker)
+// GET /?url=<네이버 공유 링크 또는 공유 문구>
+// → { id, name, category, cat, address, jibun, phone, lat, lng, hours, breakTime, photos:[{thumb,full}], url }
+// 네이버 도메인만 따라가며(오픈 프록시 방지), 결과는 하루 동안 캐시합니다.
+
+const ALLOW_ORIGINS = [
+  'https://goodffice27-ctrl.github.io',
+  'http://localhost:8080',
+  'http://127.0.0.1:8080',
+];
+const NAVER_HOST = /(^|\.)naver\.(me|com)$/i;
+const UA = 'Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export function placeIdFrom(u) {
+  const s = String(u);
+  const m = s.match(/\/(?:entry\/)?place\/(\d{5,})/) || s.match(/\/(?:restaurant|cafe|hairshop|accommodation|hospital|place)\/(\d{5,})/)
+    || s.match(/[?&](?:id|pinId|placeId)=(\d{5,})/);
+  return m ? m[1] : '';
+}
+
+async function resolveId(input) {
+  let url = input;
+  for (let i = 0; i < 8; i++) {
+    const id = placeIdFrom(url);
+    if (id) return id;
+    const u = new URL(url);
+    if (u.protocol !== 'https:' || !NAVER_HOST.test(u.hostname)) throw new Error('네이버 링크가 아닙니다');
+    const r = await fetch(u, { redirect: 'manual', headers: { 'user-agent': UA } });
+    const loc = r.headers.get('location');
+    if (!loc) {
+      // 일부 단축 링크는 HTML 안에서 이동합니다
+      const html = await r.text();
+      const id2 = placeIdFrom(html);
+      if (id2) return id2;
+      throw new Error('장소 번호를 찾지 못했습니다');
+    }
+    url = new URL(loc, u).toString();
+  }
+  throw new Error('링크 이동이 너무 많습니다');
+}
+
+async function fetchPlaceHtml(id) {
+  let url = `https://m.place.naver.com/place/${id}/home`;
+  let cookie = '';
+  for (let attempt = 0, hops = 0; attempt < 4 && hops < 6;) {
+    const r = await fetch(url, { redirect: 'manual', headers: { 'user-agent': UA, 'accept-language': 'ko-KR,ko;q=0.9', referer: 'https://m.map.naver.com/', ...(cookie ? { cookie } : {}) } });
+    const sc = r.headers.get('set-cookie');
+    if (sc) cookie = sc.split(/,(?=\s*\w+=)/).map((c) => c.split(';')[0].trim()).join('; ');
+    if (r.status >= 300 && r.status < 400 && r.headers.get('location')) {
+      const next = new URL(r.headers.get('location'), url);
+      if (!NAVER_HOST.test(next.hostname)) throw new Error('예상치 못한 이동');
+      url = next.toString(); hops++;
+      continue;
+    }
+    if (r.status === 429 || r.status >= 500) { attempt++; await sleep(600 * attempt); continue; }
+    if (!r.ok) throw new Error(`네이버 응답 ${r.status}`);
+    return r.text();
+  }
+  throw new Error('네이버가 잠시 요청을 막았습니다. 잠시 후 다시 시도해 주세요.');
+}
+
+function apolloState(html) {
+  const i = html.indexOf('window.__APOLLO_STATE__');
+  if (i < 0) return null;
+  const start = html.indexOf('{', i);
+  // 균형 잡힌 중괄호로 JSON 끝을 찾습니다 (문자열 안의 괄호는 무시)
+  let depth = 0, inStr = false, esc = false;
+  for (let j = start; j < html.length; j++) {
+    const c = html[j];
+    if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true;
+    else if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) return JSON.parse(html.slice(start, j + 1));
+  }
+  return null;
+}
+
+// 연속된 요일은 "월~금", 떨어진 요일은 "월·수"
+function dayLabel(days) {
+  const idx = days.map((d) => DAYS.indexOf(d)).sort((a, b) => a - b);
+  if (idx.length === 7) return '매일';
+  const parts = [];
+  for (let k = 0; k < idx.length;) {
+    let e = k;
+    while (e + 1 < idx.length && idx[e + 1] === idx[e] + 1) e++;
+    parts.push(e - k >= 2 ? `${DAYS[idx[k]]}~${DAYS[idx[e]]}` : idx.slice(k, e + 1).map((x) => DAYS[x]).join('·'));
+    k = e + 1;
+  }
+  return parts.join('·');
+}
+function groupDays(rows) {
+  const groups = new Map();
+  for (const [day, text] of rows) { if (!text) continue; if (!groups.has(text)) groups.set(text, []); groups.get(text).push(day); }
+  return [...groups].sort((a, b) => DAYS.indexOf(a[1][0]) - DAYS.indexOf(b[1][0])).map(([text, days]) => `${dayLabel(days)} ${text}`);
+}
+const span = (t) => (t && t.start && t.end ? `${t.start}~${t.end}` : '');
+
+export function summarizeHours(nbh) {
+  const set = Array.isArray(nbh) ? nbh[0] : null;
+  if (!set || !Array.isArray(set.businessHours)) return { hours: '', breakTime: '', lastOrder: '' };
+  const list = [...set.businessHours].sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day));
+  const hours = groupDays(list.map((w) => [w.day, span(w.businessHours) || (w.description || '휴무').trim()]));
+  const brk = groupDays(list.map((w) => [w.day, (w.breakHours || []).map(span).filter(Boolean).join(', ')]));
+  const lo = groupDays(list.map((w) => [w.day, (Array.isArray(w.lastOrderTimes) ? w.lastOrderTimes : []).map((x) => x && (x.time || x.lastOrderTime || '')).filter(Boolean).join(', ')]));
+  const note = [set.comingRegularClosedDays, set.freeText].map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean);
+  return { hours: [...hours, ...note].join('\n'), breakTime: brk.join('\n'), lastOrder: lo.join('\n') };
+}
+
+function toCat(category = '', type = '') {
+  if (/카페|디저트|베이커리|빵|커피|차|아이스크림|도넛/.test(category)) return '카페';
+  if (/술집|바\b|포차|호프|이자카야|와인|칵테일|맥주|요리주점|주점/.test(category)) return '술집';
+  if (/호텔|모텔|펜션|게스트하우스|리조트|숙박|캠핑|글램핑|민박/.test(category) || type === 'accommodation') return '숙소';
+  if (/관광|명소|공원|해수욕장|박물관|미술관|전시|테마파크|산|섬|사찰|유적/.test(category)) return '여행';
+  if (/공방|영화관|체험|놀이|볼링|방탈출|노래방|스파|사진/.test(category)) return '데이트';
+  if (type === 'restaurant' || /식당|음식|요리|고기|국밥|분식|한식|중식|일식|양식|치킨|피자|뷔페|횟집|면|찌개|족발|곱창/.test(category)) return '맛집';
+  return '기타';
+}
+
+export function parsePlaceHtml(html, id) {
+  const s = apolloState(html);
+  if (!s) throw new Error('장소 정보를 해석하지 못했습니다');
+  const baseKey = Object.keys(s).find((k) => k === `PlaceDetailBase:${id}`) || Object.keys(s).find((k) => k.startsWith('PlaceDetailBase:'));
+  const b = s[baseKey];
+  if (!b) throw new Error('장소 정보가 없습니다');
+  const rq = s.ROOT_QUERY || {};
+  const pd = rq[Object.keys(rq).find((k) => k.startsWith('placeDetail('))] || {};
+  const name = b.name || '';
+  let address = b.roadAddress || b.address || '';
+  if (name && address.endsWith(` ${name}`)) address = address.slice(0, -name.length - 1);
+  const phone = b.phone || b.virtualPhone || (pd.phoneInfo && pd.phoneInfo.phone) || '';
+  const { hours, breakTime, lastOrder } = summarizeHours(pd.newBusinessHours);
+
+  const photoKeys = Object.keys(s).filter((k) => k.startsWith('PlaceDetailTopPhotoItem:'));
+  const byKind = (kind) => photoKeys.filter((k) => k.includes(`_${kind}_`)).sort((a, b2) => Number(a.split('_').pop()) - Number(b2.split('_').pop()))
+    .map((k) => s[k] && (s[k].originalUrl || s[k].thumbnailUrl)).filter(Boolean);
+  const imgs = ((pd.images && pd.images.images) || []).map((x) => x && (x.origin || x.url)).filter(Boolean);
+  let urls = [...new Set([...byKind('business'), ...imgs])];
+  const fromOwner = urls.length > 0;
+  if (!urls.length) urls = byKind('visitor').slice(0, 3);
+  const photos = urls.filter((u) => /^https:\/\/[\w.-]+\.pstatic\.net\//.test(u)).slice(0, 6).map((u) => ({ thumb: u, full: u }));
+
+  const c = b.coordinate || {};
+  const lat = Number(c.y); const lng = Number(c.x);
+  const type = (b.missingInfo && b.missingInfo.businessType) || '';
+  return {
+    id: String(b.id || id), name, category: b.category || '', cat: toCat(b.category, type),
+    address, jibun: b.address || '', phone,
+    lat: Number.isFinite(lat) && lat ? lat : null, lng: Number.isFinite(lng) && lng ? lng : null,
+    hours, breakTime, lastOrder, photos, photosFrom: fromOwner ? 'business' : (photos.length ? 'visitor' : ''),
+    url: `https://m.place.naver.com/place/${b.id || id}/home`,
+  };
+}
+
+function cors(origin) {
+  const ok = ALLOW_ORIGINS.includes(origin);
+  return { 'access-control-allow-origin': ok ? origin : ALLOW_ORIGINS[0], vary: 'Origin', 'access-control-allow-methods': 'GET, OPTIONS' };
+}
+const json = (obj, status, origin, extra = {}) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...cors(origin), ...extra } });
+
+export default {
+  async fetch(req, env, ctx) {
+    const origin = req.headers.get('origin') || '';
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
+    if (req.method !== 'GET') return json({ error: '지원하지 않는 요청' }, 405, origin);
+    if (origin && !ALLOW_ORIGINS.includes(origin)) return json({ error: '허용되지 않은 출처' }, 403, origin);
+    const q = new URL(req.url).searchParams.get('url') || '';
+    const m = q.match(/https:\/\/[^\s"'<>]+/);
+    if (!m) return json({ error: '네이버 링크를 넣어 주세요' }, 400, origin);
+    try {
+      const id = await resolveId(m[0]);
+      const cache = caches.default;
+      const key = new Request(`https://cache.local/place/${id}`);
+      const hit = await cache.match(key);
+      if (hit) return json(await hit.json(), 200, origin, { 'x-cache': 'hit' });
+      const data = parsePlaceHtml(await fetchPlaceHtml(id), id);
+      ctx.waitUntil(cache.put(key, new Response(JSON.stringify(data), { headers: { 'cache-control': 'max-age=86400' } })));
+      return json(data, 200, origin);
+    } catch (e) {
+      return json({ error: e.message || '가져오지 못했습니다' }, 502, origin);
+    }
+  },
+};
