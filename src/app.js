@@ -357,7 +357,7 @@ function headerHtml() {
       <button class="icon" data-act="settings" aria-label="설정">${ICON.gear}</button>
     </div>
   </header>
-  ${!pName ? `<button class="invite-banner" data-act="invite">상대를 초대해 주세요 · 초대 코드 보기</button>` : ''}`;
+  ${!pName ? `<button class="invite-banner" data-act="invite">상대와 연결하기 · 초대 코드 보기 / 받은 코드 입력</button>` : ''}`;
 }
 
 function tabbarHtml() {
@@ -742,7 +742,23 @@ function openInvite() {
         <button class="btn primary wide" data-x="share">공유하기</button>
       </div>` : ''}
       <button class="link" data-x="regen">새 코드 발급</button>
+      <form class="join-box" id="joinLater" autocomplete="off">
+        <b>초대 코드를 받으셨나요?</b>
+        <span class="muted small">상대에게 받은 6자리 코드를 넣으면 상대의 달력으로 연결됩니다.</span>
+        <div class="row gap"><input name="code" placeholder="6자리 코드" required maxlength="6" autocapitalize="characters" class="code-input"><button class="btn primary">연결하기</button></div>
+      </form>
     </div>`, (root) => {
+    const jl = root.querySelector('#joinLater');
+    jl.onsubmit = async (e) => {
+      e.preventDefault();
+      const mine = S.events.length + S.places.length + S.posts.length;
+      if (mine && !confirm('상대의 달력으로 옮기면 지금 이 달력에 혼자 등록한 내용은 더 이상 보이지 않습니다. 계속할까요?')) return;
+      const btn = jl.querySelector('button'); btn.disabled = true;
+      try {
+        await store.joinCouple(me(), jl.code.value, { name: nameOf(me()) || (S.user.displayName || '').split(' ')[0] || '나', color: PALETTE[1] });
+        closeSheet(); toast('연결되었습니다');
+      } catch (er) { toast(er.message || '연결하지 못했습니다.'); btn.disabled = false; }
+    };
     const on = (x, fn) => { const el = root.querySelector(`[data-x=${x}]`); if (el) el.onclick = fn; };
     on('copy', () => navigator.clipboard.writeText(code).then(() => toast('복사했습니다')));
     on('share', () => {
@@ -802,7 +818,7 @@ function openSettings() {
       <label class="field row between"><span>처음 만난 날</span><input type="date" name="start" value="${esc(c.startDate || '')}"></label>
       ${pid ? `<div class="field"><span>${esc(nameOf(pid))} 일정 색</span>${swatches(pid)}</div>` : ''}
       <div class="field"><span>함께하는 일정 색</span>${swatches('both')}</div>
-      <div class="field row between"><span>연결 상태</span>${pid ? `<span class="muted">${esc(nameOf(pid))}님과 연결됨</span>` : `<button class="btn small" data-x="invite">초대 코드 보기</button>`}</div>
+      <div class="field row between"><span>연결 상태</span>${pid ? `<span class="muted">${esc(nameOf(pid))}님과 연결됨</span>` : `<button class="btn small" data-x="invite">초대 코드 보기 · 입력</button>`}</div>
       <h4>알림·설치</h4>
       <div class="field row between"><span>푸시 알림</span><button class="btn small" data-x="push">${typeof Notification !== 'undefined' && Notification.permission === 'granted' ? '알림 켜짐 · 다시 등록' : '알림 켜기'}</button></div>
       ${deferredInstall ? '<div class="field row between"><span>홈 화면에 설치</span><button class="btn small primary" data-x="install">설치</button></div>' : ''}
