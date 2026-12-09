@@ -5,3 +5,5 @@ public/sw.js
 service-account*.json
 public/vendor/
 public/version.json
+*.pdf
+날잡고_*.png

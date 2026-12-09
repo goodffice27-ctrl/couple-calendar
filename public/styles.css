@@ -1,3 +1,7 @@
+@font-face { font-family: 'Freesentation'; font-weight: 400 500; font-display: swap; src: url(fonts/Freesentation-4Regular.woff2) format('woff2'); }
+@font-face { font-family: 'Freesentation'; font-weight: 600; font-display: swap; src: url(fonts/Freesentation-6SemiBold.woff2) format('woff2'); }
+@font-face { font-family: 'Freesentation'; font-weight: 700; font-display: swap; src: url(fonts/Freesentation-7Bold.woff2) format('woff2'); }
+@font-face { font-family: 'Freesentation'; font-weight: 800 900; font-display: swap; src: url(fonts/Freesentation-8ExtraBold.woff2) format('woff2'); }
 :root {
   --bg: #ffffff;
   --fg: #191b1f;
@@ -15,8 +19,8 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); }
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Pretendard', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
-  font-size: 15px; line-height: 1.45; letter-spacing: -0.01em;
+  font-family: 'Freesentation', -apple-system, BlinkMacSystemFont, 'Pretendard', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  font-size: 16px; line-height: 1.45; letter-spacing: -0.01em;
   overscroll-behavior-y: none;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -376,3 +380,66 @@ html.app-locked, html.app-locked body { overflow: hidden; }
 .map-ic { width: 30px; height: 40px; cursor: pointer; filter: drop-shadow(0 2px 3px rgba(0,0,0,.3)); line-height: 0; }
 .map-ic.dim { opacity: .5; }
 .leaflet-marker-icon .map-ic { transform: translate(-50%, -100%); display: inline-block; }
+
+/* ===== 디자인 시스템: 흰 바탕 + 블루 포인트 + 블루→그린 그라데이션 ===== */
+:root{
+  --bg:#FFFFFF; --fg:#1D1D1D; --sub:#757575; --line:#D8D8D8; --soft:#F8F8F8; --accent:#3655BB;
+  --sun:#BD2C0F; --sat:#096AB3; --heart:#3655BB; --radius:15px;
+  --brand-blue:#3655BB; --brand-green:#009F73; --action-blue:#2A5EF0; --deep-navy:#183A71;
+  --surface-blue:#F0F7FF; --surface-tint:#F4F7FE; --surface-head:#EDF1F5;
+  --grad-brand:linear-gradient(90deg,#3655BB 0%,#009F73 100%);
+}
+body{color:#333}
+html,body{background:#fff}
+#app{background:linear-gradient(0deg,#F4F7FE 0%,#FFFFFF 55%)}
+/* 헤더 앱 이름: 브랜드 블루 */
+.top .names,.top .couple b,.top .couple{color:#3655BB;font-weight:800}
+.dday{background:#F0F7FF;color:#3655BB}
+.monthbar h1,.album-head h1,.region h2,.near-list h2,.sheet-head h3,.ev-title,.pname,.post-who{color:#1D1D1D}
+/* 버튼 */
+.btn{border-radius:20px;background:#F8F8F8;color:#333}
+.btn.small{border-radius:10px}
+.btn.primary{background:var(--grad-brand);color:#fff;font-weight:700}
+.btn.danger{background:#FFFBFB;color:#9D2020;border:1px solid rgba(229,46,46,.2)}
+.link.strong{color:#3655BB}
+.today-btn{border-color:#D8D8D8;color:#333}
+/* 달력 */
+.cell{border-bottom-color:#EDEDED}
+.cell.today .num{background:#3655BB;color:#fff}
+.cell.sel{background:#F0F7FF;border-radius:10px}
+.agenda h2,.day-head{color:#1D1D1D}
+.card,.card.ev{border-radius:15px;background:#F8F8F8;box-shadow:none}
+/* 플로팅 버튼: 브랜드 그라데이션 */
+.fab{background:var(--grad-brand);box-shadow:none}
+/* 탭바 */
+.tabbar{background:#fff;backdrop-filter:none;border-top:1px solid #D8D8D8}
+.tabbar button{color:#757575}
+.tabbar button.on{color:#2A5EF0}
+.tabbar .badge{background:#3655BB}
+/* 시트: 큰 라운드로 덮어 올라오는 흰 시트 */
+.sheet{border-radius:40px 40px 0 0;box-shadow:none}
+.backdrop{background:rgba(0,0,0,.5)}
+.sheet-body h4,.settings h4{color:#3655BB}
+.seg,.seg-sm{background:#F8F8F8;border-radius:10px}
+.seg input:checked + span,.seg-sm button.on{box-shadow:none;border:1px solid #D8D8D8;color:#2A5EF0}
+.seg-sm button.on{color:#2A5EF0}
+.switch input:checked + span{background:#3655BB}
+.title-input{border-bottom-color:#1D1D1D}
+.field{border-bottom-color:#D8D8D8}
+.paste-box{background:#F0F7FF;border-radius:20px}
+/* 필터 칩 */
+.fchip,.fchip-r span{border-color:#D8D8D8;color:#555;border-radius:50px}
+.fchip.on,.fchip-r input:checked + span{background:#3655BB;border-color:#3655BB;color:#fff}
+.fchip.on i{color:#DCE4FA}
+/* 장소 */
+.pcover{border-radius:15px;background:#F0F7FF}
+.pstatus{background:#3655BB;border-radius:4px}
+.pstatus.visited{background:#007558}
+.pl-addr,.pl-info{background:#F0F7FF;color:#183A71;border-radius:20px}
+.pl-info dt{color:#4093D6}
+.rsvp .rv-btn.on,.rv-btn.yes.on{background:#3655BB;color:#fff}
+.post{background:#F8F8F8;border-radius:15px}
+.post-body a,.pl-memo a,.cm-body a{color:#2A5EF0}
+#toast{background:#1D1D1D;border-radius:10px}
+.map-wrap{border-radius:15px}
+.lock-seg{border-radius:10px}

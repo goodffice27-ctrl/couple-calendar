@@ -1084,7 +1084,7 @@ function openPost(id) {
 // ======================================================================
 const CATS = ['맛집', '카페', '술집', '데이트', '여행', '숙소', '기타'];
 const STATUS = { want: '가고 싶은 곳', visited: '다녀온 곳' };
-const STATUS_COLOR = { want: '#4C6EF5', visited: '#20C997' };
+const STATUS_COLOR = { want: '#3655BB', visited: '#007558' };
 const RADII = [1, 3, 5, 10];
 const DEFAULT_CENTER = { lat: 37.5665, lng: 126.978 }; // 서울시청
 let mapCtl = null;
