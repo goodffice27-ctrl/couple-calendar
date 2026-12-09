@@ -198,7 +198,7 @@ export function lockSettingsHtml() {
   return `
     <h4>보안</h4>
     <div class="field"><span>앱 잠금</span><div class="lock-seg">${seg('none', '사용 안 함')}${seg('pin', '비밀번호')}${seg('bio', '지문')}</div>
-      <span class="muted small">${m === 'bio' ? '지문으로 열고, 안 될 때는 비밀번호로 엽니다.' : m === 'pin' ? '앱을 열 때 숫자 4자리를 입력합니다.' : '앱을 열 때 잠금 없이 바로 열립니다.'}</span></div>
+      <span class="state ${m === 'none' ? 'off' : 'on'}"><i></i>${m === 'bio' ? '지문 잠금 사용 중' : m === 'pin' ? '비밀번호 잠금 사용 중' : '잠금 꺼짐'}</span><br><span class="muted small">${m === 'bio' ? '지문으로 열고, 안 될 때는 비밀번호로 엽니다.' : m === 'pin' ? '앱을 열 때 숫자 4자리를 입력합니다.' : '앱을 열 때 잠금 없이 바로 열립니다.'}</span></div>
     ${m !== 'none' ? `
     <label class="field row between"><span>자동 잠금</span><select name="lockAfter">
       ${[[0, '앱을 나가면 바로'], [60, '1분 후'], [300, '5분 후']].map(([v, t]) => `<option value="${v}" ${after === v ? 'selected' : ''}>${t}</option>`).join('')}

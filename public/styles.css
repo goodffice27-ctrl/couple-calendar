@@ -448,3 +448,24 @@ html,body{background:#fff}
 .join-box .btn { flex: none; }
 .inapp-box { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 16px; margin-bottom: 4px; border-radius: 20px; background: #F0F7FF; color: #183A71; text-align: center; font-size: 14px; }
 .inapp-box b { font-size: 15px; }
+
+/* 상태 표시 · 업데이트 진행 */
+.state{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#6b7280}
+.state i{width:8px;height:8px;border-radius:50%;background:#B8BDC7;flex:none}
+.state.on{color:#007558}.state.on i{background:#009F73;box-shadow:0 0 0 3px rgba(0,159,115,.18)}
+.state.bad{color:#D93025}.state.bad i{background:#D93025}
+.lock-seg button.on,.seg-sm button.on{background:#3655BB;color:#fff;border:0;box-shadow:none}
+.lock-seg button.on::before{content:'✓ '}
+.seg input:checked + span{background:var(--c,#3655BB);color:#fff;border:0;box-shadow:none}
+.upd{margin:2px 0 10px;padding:12px 14px;border-radius:15px;background:#F4F7FE;animation:updIn .25s ease}
+.upd[hidden]{display:none}
+.upd-bar{height:8px;border-radius:99px;background:#D8DEEE;overflow:hidden}
+.upd-bar i{display:block;height:100%;width:0;border-radius:99px;background:var(--grad-brand);transition:width .6s ease;position:relative;overflow:hidden}
+.upd.run .upd-bar i::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);animation:updShine 1s linear infinite}
+.upd-msg{margin:8px 0 0;font-size:14px;font-weight:600;color:#183A71}
+.upd.ok .upd-msg{color:#007558}.upd.ok{background:#EEF9F5;animation:updPop .35s ease}
+.upd.err .upd-msg{color:#D93025}.upd.err .upd-bar i{background:#D93025}
+.btn:disabled{opacity:.6}
+@keyframes updShine{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@keyframes updIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@keyframes updPop{0%{transform:scale(.98)}60%{transform:scale(1.01)}100%{transform:none}}

@@ -118,6 +118,38 @@ async function applyUpdate() {
   if (reg) await reg.update().catch(() => {});
   location.reload();
 }
+const pushPerm = () => (typeof Notification === 'undefined' ? 'unsupported' : Notification.permission);
+function pushStateHtml() {
+  const p = pushPerm();
+  if (p === 'granted') return '<span class="state on"><i></i>켜짐 · 이 기기로 알림이 옵니다</span>';
+  if (p === 'denied') return '<span class="state bad"><i></i>차단됨 · 휴대폰 설정에서 알림을 허용해 주세요</span>';
+  if (p === 'unsupported') return '<span class="state off"><i></i>이 브라우저는 알림을 지원하지 않습니다</span>';
+  return '<span class="state off"><i></i>꺼짐 · 오른쪽 버튼을 눌러 켜 주세요</span>';
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function runUpdate(btn, box) {
+  if (!box || btn.disabled) return;
+  const bar = box.querySelector('.upd-bar i'), msg = box.querySelector('.upd-msg');
+  const step = (pct, text, cls) => { bar.style.width = pct + '%'; msg.textContent = text; box.className = 'upd' + (cls ? ' ' + cls : ''); };
+  btn.disabled = true; btn.textContent = '확인 중…';
+  box.hidden = false; step(0, '', 'run');
+  box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  await wait(30); step(35, '새 버전이 있는지 확인하고 있습니다…', 'run');
+  try {
+    const [v] = await Promise.all([latestVersion(), wait(700)]);
+    if (v.version && v.version !== APP_VERSION) {
+      step(65, `새 버전 ${v.version}을 내려받는 중입니다…`, 'run');
+      const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+      if (reg) await reg.update().catch(() => {});
+      await wait(600); step(100, `새 버전 ${v.version} 준비 완료 · 곧 다시 열립니다`, 'ok');
+      await wait(900); location.reload(); return;
+    }
+    step(100, `✓ 이미 최신 버전입니다 (${APP_VERSION})`, 'ok');
+  } catch (e) {
+    step(100, navigator.onLine ? (e.message || '확인하지 못했습니다.') : '인터넷 연결을 확인해 주세요.', 'err');
+  }
+  btn.disabled = false; btn.textContent = '다시 확인';
+}
 async function checkUpdate(manual) {
   try {
     const v = await latestVersion();
@@ -824,15 +856,16 @@ function openSettings() {
       <label class="field row between"><span>처음 만난 날</span><input type="date" name="start" value="${esc(c.startDate || '')}"></label>
       ${pid ? `<div class="field"><span>${esc(nameOf(pid))} 일정 색</span>${swatches(pid)}</div>` : ''}
       <div class="field"><span>함께하는 일정 색</span>${swatches('both')}</div>
-      <div class="field row between"><span>연결 상태</span>${pid ? `<span class="muted">${esc(nameOf(pid))}님과 연결됨</span>` : `<button class="btn small" data-x="invite">초대 코드 보기 · 입력</button>`}</div>
+      <div class="field row between"><span>연결 상태</span>${pid ? `<span class="state on"><i></i>${esc(nameOf(pid))}님과 연결됨</span>` : `<button class="btn small" data-x="invite">초대 코드 보기 · 입력</button>`}</div>
       <h4>알림·설치</h4>
-      <div class="field row between"><span>푸시 알림</span><button class="btn small" data-x="push">${typeof Notification !== 'undefined' && Notification.permission === 'granted' ? '알림 켜짐 · 다시 등록' : '알림 켜기'}</button></div>
+      <div class="field row between"><span>푸시 알림<br><span id="pushState">${pushStateHtml()}</span></span><button class="btn small ${pushPerm() === 'granted' ? '' : 'primary'}" data-x="push">${pushPerm() === 'granted' ? '다시 등록' : '알림 켜기'}</button></div>
       ${deferredInstall ? '<div class="field row between"><span>홈 화면에 설치</span><button class="btn small primary" data-x="install">설치</button></div>' : ''}
       ${lockSettingsHtml()}
       <h4>화면</h4>
       <div class="field row between"><span>상단에 이름·D-day 표시<br><span class="muted small">끄면 앱 이름만 보입니다 (이 기기에만 적용)</span></span><label class="switch"><input type="checkbox" name="showNames" ${showNames() ? 'checked' : ''}><span></span></label></div>
       <h4>앱 정보</h4>
       <div class="field row between"><span>버전 ${esc(APP_VERSION)}<br><span class="muted small">${esc(APP_BUILT)} 업데이트</span></span><button class="btn small" data-x="update">업데이트 확인</button></div>
+      <div class="upd" id="updBox" hidden><div class="upd-bar"><i></i></div><p class="upd-msg"></p></div>
       <h4>계정</h4>
       ${store.mode === 'demo'
         ? '<div class="field row between"><span>데모 시점 전환</span><button class="btn small" data-x="switch">상대 시점으로 보기</button></div><div class="field row between"><span>데모 초기화</span><button class="btn small" data-x="logout">초기화</button></div>'
@@ -857,12 +890,15 @@ function openSettings() {
     const on = (x, fn) => { const el = root.querySelector(`[data-x=${x}]`); if (el) el.onclick = fn; };
     on('invite', () => { closeSheet(); setTimeout(openInvite, 260); });
     on('push', async (e) => {
-      const b = e.currentTarget; b.disabled = true;
-      try { await store.enablePush(uid); toast('알림을 켰습니다'); b.textContent = '알림 켜짐 · 다시 등록'; } catch (er) { toast(er.message || '알림을 켜지 못했습니다.'); }
+      const b = e.currentTarget; b.disabled = true; b.textContent = '등록 중…';
+      try { await store.enablePush(uid); toast('알림이 켜졌습니다'); } catch (er) { toast(er.message || '알림을 켜지 못했습니다.'); }
       b.disabled = false;
+      const on = pushPerm() === 'granted';
+      b.textContent = on ? '다시 등록' : '알림 켜기'; b.classList.toggle('primary', !on);
+      const st = root.querySelector('#pushState'); if (st) st.innerHTML = pushStateHtml();
     });
     on('install', async () => { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; closeSheet(); });
-    on('update', () => checkUpdate(true));
+    on('update', (e) => runUpdate(e.currentTarget, root.querySelector('#updBox')));
     bindLockSettings(root, {
       toast,
       refresh: () => {
