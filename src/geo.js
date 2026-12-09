@@ -1,10 +1,11 @@
 // 지도·위치 모듈
 // - 카카오 JavaScript 키(config.js의 kakaoJsKey)가 있으면 카카오맵 + 카카오 주소검색 사용 (국내 주소 정확도 높음)
 // - 없으면 OpenStreetMap 지도 + Nominatim 주소검색으로 동작 (키 불필요)
+// - 키가 있어도 카카오맵을 못 불러오면(도메인 미등록, 사용 설정 OFF, 사용량 초과, 장애) 자동으로 OpenStreetMap으로 전환
 import L from 'leaflet';
 
 const CFG = self.APP_CONFIG || {};
-export const MAP_PROVIDER = CFG.kakaoJsKey ? 'kakao' : 'osm';
+export let MAP_PROVIDER = CFG.kakaoJsKey ? 'kakao' : 'osm';
 
 // ---------- 지역 ----------
 const R1 = {
@@ -100,21 +101,37 @@ let kakaoReady = null;
 function loadKakao() {
   if (!kakaoReady) {
     kakaoReady = new Promise((resolve, reject) => {
+      const fail = (why) => { clearTimeout(timer); reject(new Error(why)); };
+      const timer = setTimeout(() => fail('카카오맵 응답 지연'), 8000);
       const s = document.createElement('script');
       s.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(CFG.kakaoJsKey)}&libraries=services&autoload=false`;
-      s.onload = () => window.kakao.maps.load(() => resolve(window.kakao));
-      s.onerror = () => { kakaoReady = null; reject(new Error('카카오맵을 불러오지 못했습니다.')); };
+      s.onload = () => {
+        if (!window.kakao || !window.kakao.maps) return fail('카카오맵 초기화 실패');
+        window.kakao.maps.load(() => { clearTimeout(timer); resolve(window.kakao); });
+      };
+      s.onerror = () => fail('카카오맵을 불러오지 못했습니다.');
       document.head.appendChild(s);
     });
   }
   return kakaoReady;
 }
+// 카카오맵을 쓸 수 있으면 kakao 객체, 아니면 null (이후 이 화면에서는 OpenStreetMap 사용)
+async function kakaoOrNull() {
+  if (MAP_PROVIDER !== 'kakao') return null;
+  try {
+    return await loadKakao();
+  } catch (e) {
+    console.warn('[지도] 카카오맵 대신 OpenStreetMap 사용:', e.message);
+    MAP_PROVIDER = 'osm';
+    return null;
+  }
+}
 
 // ---------- 주소 → 좌표 ----------
 // 반환: { lat, lng, r1, r2, address } 또는 null
 export async function geocode({ address, name }) {
-  if (MAP_PROVIDER === 'kakao') {
-    const kakao = await loadKakao();
+  const kakao = await kakaoOrNull();
+  if (kakao) {
     const geocoder = new kakao.maps.services.Geocoder();
     const places = new kakao.maps.services.Places();
     const pick = (x) => {
@@ -154,8 +171,8 @@ const meHtml = '<div class="map-me"><span></span></div>';
 const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export async function createMap(el, { lat, lng, zoom = 14 }) {
-  if (MAP_PROVIDER === 'kakao') {
-    const kakao = await loadKakao();
+  const kakao = await kakaoOrNull();
+  if (kakao) {
     const K = kakao.maps;
     const level = (z) => Math.max(1, Math.min(14, 20 - z));
     const map = new K.Map(el, { center: new K.LatLng(lat, lng), level: level(zoom) });
