@@ -60,6 +60,8 @@ for (const c of couples.docs) {
   const couple = c.data();
   const members = couple.members || [];
   const events = c.ref.collection('events');
+  // 점검용: 인원과 알림 등록 기기 수만 기록 (개인 정보 없음)
+  console.log(`달력: ${members.length}명, 알림 등록 기기 ${(await Promise.all(members.map(tokensOf))).map((t) => t.length).join('+')}대`);
 
   // 1) 일정 알림
   const due = await events.where('nextReminderAt', '<=', now).get();
