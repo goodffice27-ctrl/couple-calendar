@@ -59,10 +59,40 @@ export function parseShared(text = '', url = '', title = '') {
 export function naverSearchUrl(p) {
   return `https://map.naver.com/p/search/${encodeURIComponent([p.name, p.r2].filter(Boolean).join(' '))}`;
 }
-// 네이버 지도 앱 길찾기(설치되어 있으면 앱으로 열림)
-export function naverRouteUrl(p, mode = 'public') {
-  const q = new URLSearchParams({ dlat: p.lat, dlng: p.lng, dname: p.name, appname: location.host || 'couple-calendar' });
-  return `nmap://route/${mode}?${q}`;
+// 카카오맵 길찾기 링크 (앱이 있으면 앱, 없으면 웹으로 열림)
+export function kakaoMapRouteUrl(p) {
+  return `https://map.kakao.com/link/to/${encodeURIComponent(p.name)},${p.lat},${p.lng}`;
+}
+
+// ---------- 카카오내비 ----------
+// 카카오 JavaScript SDK의 Kakao.Navi.start 사용. 내비 앱이 없으면 SDK가 설치 페이지로 안내합니다.
+// 키가 없거나 SDK를 불러오지 못하면 카카오맵 길찾기로 대신 엽니다.
+const KAKAO_SDK = 'https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/kakao.min.js';
+let kakaoSdkReady = null;
+function loadKakaoSdk() {
+  if (!kakaoSdkReady) {
+    kakaoSdkReady = new Promise((resolve, reject) => {
+      if (window.Kakao && window.Kakao.Navi) return resolve(window.Kakao);
+      const s = document.createElement('script');
+      s.src = KAKAO_SDK;
+      s.onload = () => resolve(window.Kakao);
+      s.onerror = () => { kakaoSdkReady = null; reject(new Error('카카오 SDK를 불러오지 못했습니다.')); };
+      document.head.appendChild(s);
+    });
+  }
+  return kakaoSdkReady;
+}
+export async function startKakaoNavi(p) {
+  try {
+    if (!CFG.kakaoJsKey) throw new Error('no key');
+    const Kakao = await loadKakaoSdk();
+    if (!Kakao.isInitialized()) Kakao.init(CFG.kakaoJsKey);
+    Kakao.Navi.start({ name: p.name, x: Number(p.lng), y: Number(p.lat), coordType: 'wgs84' });
+    return true;
+  } catch {
+    window.open(kakaoMapRouteUrl(p), '_blank');
+    return false;
+  }
 }
 
 // ---------- 카카오 SDK ----------

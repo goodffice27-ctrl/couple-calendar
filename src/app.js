@@ -2,7 +2,7 @@ import { createFirebaseStore } from './store-firebase.js';
 import { createDemoStore } from './store-demo.js';
 import { toNum, toStr, occurrencesBetween, spanDays, nextReminderAt, milestonesOn, daysTogether } from './recur.js';
 import { HOLIDAYS } from './holidays.js';
-import { MAP_PROVIDER, parseRegion, regionLabel, REGION_ORDER, distanceM, fmtDist, parseShared, naverSearchUrl, naverRouteUrl, geocode, createMap, getPosition } from './geo.js';
+import { MAP_PROVIDER, parseRegion, regionLabel, REGION_ORDER, distanceM, fmtDist, parseShared, naverSearchUrl, kakaoMapRouteUrl, startKakaoNavi, geocode, createMap, getPosition } from './geo.js';
 
 const CFG = self.APP_CONFIG || {};
 const APP_NAME = CFG.appName || '우리 달력';
@@ -1138,7 +1138,7 @@ function openPlace(id) {
       ${p.address ? `<div class="pl-addr"><span>${esc(p.address)}</span><button class="link" data-x="copy">복사</button></div>` : ''}
       ${p.memo ? `<div class="pl-memo">${linkify(p.memo)}</div>` : ''}
       <div class="pl-actions">
-        ${p.lat != null ? '<button class="btn primary" data-x="nav">길안내 시작</button>' : ''}
+        ${p.lat != null ? '<button class="btn primary" data-x="nav">길안내 시작</button><button class="btn kakao" data-x="knavi">카카오내비</button><a class="btn" href="' + esc(kakaoMapRouteUrl(p)) + '" target="_blank" rel="noopener noreferrer">카카오맵 길찾기</a>' : ''}
         <a class="btn" href="${esc(p.url && /^https:\/\//.test(p.url) ? p.url : naverSearchUrl(p))}" target="_blank" rel="noopener noreferrer">네이버 지도</a>
         <button class="btn" data-x="event">일정 만들기</button>
         <button class="btn" data-x="status">${p.status === 'visited' ? '가고 싶은 곳으로' : '다녀왔어요'}</button>
@@ -1150,6 +1150,7 @@ function openPlace(id) {
     on('edit', () => { closeSheet(); setTimeout(() => openPlaceEditor(p), 260); });
     on('copy', () => navigator.clipboard.writeText(p.address).then(() => toast('주소를 복사했습니다')));
     on('nav', () => { closeSheet(); setTimeout(() => openNav(p), 260); });
+    on('knavi', () => startKakaoNavi(p));
     on('event', () => {
       closeSheet();
       setTimeout(() => openEditor(null, S.sel || localToday(), { title: p.name, owner: 'both', memo: [p.address, p.url || naverSearchUrl(p)].filter(Boolean).join('\n') }), 260);
@@ -1284,13 +1285,9 @@ function openNav(place) {
     <div class="nav-bottom">
       <div class="nav-dist"><span class="muted small">남은 거리(직선)</span><b data-d>위치 확인 중…</b></div>
       <div class="nav-arrive" hidden>도착했어요! <button class="btn small primary" data-x="visited">다녀온 곳으로 기록</button></div>
-      <div class="nav-modes">
-        <span class="muted small">네이버 지도 길찾기</span>
-        <div class="row gap">
-          <button class="btn small" data-mode="walk">도보</button>
-          <button class="btn small" data-mode="public">대중교통</button>
-          <button class="btn small" data-mode="car">자동차</button>
-        </div>
+      <div class="nav-btns">
+        <button class="btn kakao wide" data-x="knavi">카카오내비 실행</button>
+        <a class="btn wide" href="${esc(kakaoMapRouteUrl(place))}" target="_blank" rel="noopener noreferrer">카카오맵 길찾기</a>
       </div>
       <p class="hint">화면이 켜져 있는 동안 내 위치를 지도 중앙에 맞춰 따라갑니다.</p>
     </div>`;
@@ -1316,13 +1313,7 @@ function openNav(place) {
     if (!fromPop) history.back();
   };
   ov.querySelector('.nav-x').onclick = () => st.close();
-  ov.querySelectorAll('[data-mode]').forEach((b) => {
-    b.onclick = () => {
-      location.href = naverRouteUrl(place, b.dataset.mode);
-      // 네이버 지도 앱이 없으면 웹 지도로 이동
-      setTimeout(() => { if (document.visibilityState === 'visible') window.open(place.url || naverSearchUrl(place), '_blank'); }, 1600);
-    };
-  });
+  ov.querySelector('[data-x=knavi]').onclick = () => startKakaoNavi(place);
   ov.querySelector('[data-x=visited]').onclick = () => { st.close(); setTimeout(() => openPlaceEditor(place, { status: 'visited', visitedDate: localToday() }), 300); };
 
   createMap(ov.querySelector('#navMap'), { lat: place.lat, lng: place.lng, zoom: 16 }).then((ctl) => {

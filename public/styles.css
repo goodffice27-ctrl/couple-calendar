@@ -319,3 +319,10 @@ textarea { border: 0; background: var(--soft); border-radius: 12px; padding: 12p
 .nav-modes { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
 .map-wrap { isolation: isolate; }
 .place-map, .nav-map { z-index: 0; }
+
+/* 카카오 버튼 */
+.btn.kakao { background: #FEE500; color: #191919; }
+.nav-btns { display: flex; gap: 8px; margin-top: 12px; }
+.nav-btns .btn { text-decoration: none; color: var(--fg); font-size: 14px; }
+.nav-btns .btn.kakao { color: #191919; }
+.pl-actions .btn.kakao { color: #191919; }

@@ -13,7 +13,8 @@ self.APP_CONFIG = {
   //   appId: '',
   // },
   vapidKey: '', // Firebase 콘솔 > 프로젝트 설정 > 클라우드 메시징 > 웹 푸시 인증서 > 키 쌍
-  // 카카오 JavaScript 키 (선택). 넣으면 카카오맵·카카오 주소검색으로 국내 주소 정확도가 높아집니다.
-  // 비워 두면 OpenStreetMap 지도로 동작합니다.
+  // 카카오 JavaScript 키: 카카오맵 지도·주소검색·카카오내비 실행에 사용합니다.
+  // (developers.kakao.com > 내 애플리케이션 > 앱 키 > JavaScript 키)
+  // 비워 두면 OpenStreetMap 지도로 동작하고, 카카오내비 버튼은 카카오맵 길찾기로 대신 열립니다.
   kakaoJsKey: '',
 };
