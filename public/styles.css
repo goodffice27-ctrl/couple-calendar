@@ -162,7 +162,7 @@ textarea { border: 0; background: var(--soft); border-radius: 12px; padding: 12p
 .login { padding: 18dvh 28px 0; text-align: center; display: flex; flex-direction: column; gap: 12px; }
 .login h1 { margin: 6px 0 0; font-size: 26px; font-weight: 800; }
 .login p { margin: 0 0 22px; }
-.brand-mark { width: 64px; height: 64px; border-radius: 20px; background: #fff0f6; color: var(--heart); display: inline-flex; align-items: center; justify-content: center; }
+.brand-mark { width: 64px; height: 64px; border-radius: 20px; background: var(--soft); color: var(--fg); display: inline-flex; align-items: center; justify-content: center; }
 .brand-mark svg { width: 30px; height: 30px; }
 .email-login { text-align: left; margin-top: 8px; }
 .email-login summary { color: var(--sub); text-align: center; padding: 8px; list-style: none; cursor: pointer; font-size: 14px; }

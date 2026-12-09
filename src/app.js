@@ -198,7 +198,7 @@ function authError(e) {
 function renderLogin() {
   $app.innerHTML = `
   <div class="login">
-    <div class="brand"><span class="brand-mark">${ICON.heart}</span></div>
+    <div class="brand"><span class="brand-mark">${ICON.cal}</span></div>
     <h1>${esc(APP_NAME)}</h1>
     <p class="muted">두 사람의 일정을 실시간으로 함께 관리하세요</p>
     <button class="btn primary wide" data-act="google">Google 계정으로 시작하기</button>
