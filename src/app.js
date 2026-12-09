@@ -164,7 +164,9 @@ function subscribeCouple(cid) {
       for (const ch of meta.changes || []) {
         const ev = ch.ev;
         if (ev.updatedBy && ev.updatedBy !== me() && ch.type !== 'removed') {
-          toast(`${nameOf(ev.updatedBy)}님이 '${ev.title}' 일정을 ${ch.type === 'added' ? '추가' : '수정'}했어요`);
+          const r = (ev.rsvp || {})[ev.updatedBy];
+          if (ev.lastAction === 'rsvp') { if (r) toast(`${nameOf(ev.updatedBy)}님이 '${ev.title}' 일정에 ${r.s === 'yes' ? '참여로' : '불참으로'} 응답했어요`); }
+          else toast(`${nameOf(ev.updatedBy)}님이 '${ev.title}' 일정을 ${ch.type === 'added' ? '추가' : '수정'}했어요`);
         }
       }
       render();
@@ -383,6 +385,34 @@ function bindCommon() {
   });
 }
 
+// ---------- 참여 응답(RSVP) ----------
+// 상대가 만든 일정에 '참여/불참'으로 응답. 응답은 ev.rsvp[uid] = { s: 'yes'|'no', at }
+const otherOf = (uid) => (S.couple?.members || []).find((u) => u !== uid) || null;
+const responderOf = (ev) => otherOf(ev.createdBy || ev.owner);     // 응답하는 사람 = 만든 사람이 아닌 쪽
+const responseOf = (ev) => { const r = responderOf(ev); return r ? ((ev.rsvp || {})[r] || null) : null; };
+const RSVP_MARK = { yes: '<i class="rv rv-yes" aria-label="참여">✓</i>', no: '<i class="rv rv-no" aria-label="불참">✕</i>' };
+function setRsvp(ev, status) {
+  const cur = ((ev.rsvp || {})[me()] || {}).s;
+  const s = cur === status ? null : status; // 같은 버튼을 다시 누르면 응답 취소
+  const rsvp = { ...(ev.rsvp || {}) };
+  if (s) rsvp[me()] = { s, at: Date.now() }; else delete rsvp[me()];
+  const { id, ...rest } = ev;
+  store.saveEvent(S.couple.id, { ...rest, id, rsvp, updatedBy: me(), updatedAtMs: Date.now(), lastAction: 'rsvp', notifyPending: !!s });
+  toast(s ? (s === 'yes' ? '참여로 응답했습니다' : '불참으로 응답했습니다') : '응답을 취소했습니다');
+}
+function rsvpHtml(ev) {
+  const resp = responseOf(ev);
+  if (!partnerUid()) return '';
+  if (responderOf(ev) === me()) {
+    const s = resp && resp.s;
+    return `<div class="rsvp"><span class="rsvp-q">${s ? (s === 'yes' ? '참여하기로 했어요' : '불참으로 응답했어요') : `${esc(nameOf(ev.createdBy))}님 일정 · 참여할까요?`}</span>
+      <button type="button" class="rv-btn ${s === 'yes' ? 'on yes' : ''}" data-rsvp="yes" data-id="${esc(ev.id)}">참여</button>
+      <button type="button" class="rv-btn ${s === 'no' ? 'on no' : ''}" data-rsvp="no" data-id="${esc(ev.id)}">불참</button></div>`;
+  }
+  const who = esc(nameOf(responderOf(ev)));
+  return `<div class="rsvp"><span class="rsvp-q">${resp ? `${who}님 ${resp.s === 'yes' ? `<b class="ok">참여 ✓</b>` : `<b class="ng">불참 ✕</b>`}` : `${who}님 응답 대기 중`}</span></div>`;
+}
+
 function calHtml() {
   const today = localToday();
   const tNum = toNum(today);
@@ -410,7 +440,8 @@ function calHtml() {
     for (const m of ms) chips.push(`<span class="chip chip-m">${esc(m.label)}</span>`);
     for (const it of list) {
       const c = colorOf(it.ev.owner);
-      chips.push(`<span class="chip" style="background:${tint(c, 0.16)};border-left-color:${c}">${esc(it.ev.title)}</span>`);
+      const r = responseOf(it.ev);
+      chips.push(`<span class="chip${r ? ` has-rv rv-${r.s}` : ''}" style="background:${tint(c, 0.16)};border-left-color:${c}">${r ? RSVP_MARK[r.s] : ''}${esc(it.ev.title)}</span>`);
     }
     const max = 3;
     const shown = chips.slice(0, max).join('') + (chips.length > max ? `<span class="more">+${chips.length - max}</span>` : '');
@@ -452,15 +483,16 @@ function renderAgenda(itemsMap) {
       ev.remind !== null && ev.remind !== undefined && ev.remind !== '' ? `<span class="meta">${ICON.bell}</span>` : '',
     ].join('');
     const thumbs = (ev.photos || []).slice(0, 4).map((p) => `<img src="${esc(p.thumb)}" alt="">`).join('');
-    return `<button class="card ev" data-act="edit" data-id="${esc(ev.id)}" style="--c:${c}">
+    const rv = responseOf(ev);
+    return `<div class="ev-wrap"><button class="card ev" data-act="edit" data-id="${esc(ev.id)}" style="--c:${c}">
       <span class="bar"></span>
       <span class="ev-body">
         <span class="ev-top"><span class="ev-when">${esc(when)}</span><span class="owner" style="color:${c}">${esc(ownerLabel(ev.owner))}</span></span>
-        <span class="ev-title">${esc(ev.title)} ${meta}</span>
+        <span class="ev-title">${rv ? RSVP_MARK[rv.s] : ''}${esc(ev.title)} ${meta}</span>
         ${ev.memo ? `<span class="ev-memo">${esc(ev.memo)}</span>` : ''}
         ${thumbs ? `<span class="thumbs">${thumbs}</span>` : ''}
       </span>
-    </button>`;
+    </button>${rsvpHtml(ev)}</div>`;
   }).join('');
   return `<div class="agenda-head"><h2>${fmtDate(S.sel)}</h2>${tags}</div>
     ${cards || `<p class="empty">일정이 없어요. <b>+</b> 버튼으로 추가해 보세요.</p>`}`;
@@ -493,6 +525,9 @@ function bindMain() {
   act('add', () => openEditor(null, S.sel));
   $app.querySelectorAll('[data-act=edit]').forEach((el) => {
     el.onclick = () => { const ev = S.events.find((e) => e.id === el.dataset.id); if (ev) openEditor(ev); };
+  });
+  $app.querySelectorAll('[data-rsvp]').forEach((el) => {
+    el.onclick = () => { const ev = S.events.find((e) => e.id === el.dataset.id); if (ev) setRsvp(ev, el.dataset.rsvp); };
   });
   // 좌우 스와이프로 월 이동
   const grid = $app.querySelector('.grid');
@@ -549,8 +584,9 @@ async function preparePhoto(file) {
 function openEditor(ev, date, preset) {
   const isNew = !ev;
   const pid = partnerUid();
+  const nh = Math.min(new Date().getHours() + 1, 22);
   const d = ev ? { ...ev } : {
-    title: '', date, endDate: date, allDay: true, time: '12:00', endTime: '13:00',
+    title: '', date, endDate: date, allDay: false, time: `${pad(nh)}:00`, endTime: `${pad(nh + 1)}:00`,
     owner: me(), repeat: 'none', remind: null, memo: '', photos: [], ...(preset || {}),
   };
   const photos = [...(d.photos || [])];
@@ -570,8 +606,11 @@ function openEditor(ev, date, preset) {
       ${owners.map(([v, l]) => `<label style="--c:${colorOf(v === 'partner' ? '' : v)}"><input type="radio" name="owner" value="${esc(v)}" ${d.owner === v ? 'checked' : ''} ${v === 'partner' ? 'disabled' : ''}><span>${esc(l)}</span></label>`).join('')}
     </div>
     <div class="field row between"><span>종일</span><label class="switch"><input type="checkbox" name="allDay" ${d.allDay ? 'checked' : ''}><span></span></label></div>
-    <div class="field row between"><span>시작</span><span class="row gap"><input type="date" name="date" value="${esc(d.date)}" required><input type="time" name="time" value="${esc(d.time || '12:00')}" class="t"></span></div>
-    <div class="field row between"><span>종료</span><span class="row gap"><input type="date" name="endDate" value="${esc(d.endDate || d.date)}"><input type="time" name="endTime" value="${esc(d.endTime || '13:00')}" class="t"></span></div>
+    <div class="field row between"><span>시작 날짜</span><input type="date" name="date" value="${esc(d.date)}" required></div>
+    <div class="field row between t-row"><span>시작 시간</span><input type="time" name="time" value="${esc(d.time || '12:00')}"></div>
+    <div class="field row between"><span>종료 날짜</span><input type="date" name="endDate" value="${esc(d.endDate || d.date)}"></div>
+    <div class="field row between t-row"><span>종료 시간</span><input type="time" name="endTime" value="${esc(d.endTime || '13:00')}"></div>
+    ${!isNew && responderOf(d) ? `<div class="field row between"><span>${esc(nameOf(responderOf(d)))}님 응답</span><span class="muted">${(() => { const r = responseOf(d); return r ? (r.s === 'yes' ? '참여 ✓' : '불참 ✕') : '아직 없음'; })()}</span></div>` : ''}
     <div class="field row between"><span>반복</span><select name="repeat">${Object.entries(REPEAT).map(([v, l]) => `<option value="${v}" ${d.repeat === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="field row between"><span>알림</span><select name="remind"></select></div>
     <textarea name="memo" rows="3" placeholder="메모" maxlength="1000">${esc(d.memo || '')}</textarea>
@@ -583,7 +622,7 @@ function openEditor(ev, date, preset) {
     const f = root.querySelector('#evForm');
     const syncAllDay = () => {
       const all = f.allDay.checked;
-      f.querySelectorAll('.t').forEach((x) => { x.hidden = all; });
+      f.querySelectorAll('.t-row').forEach((x) => { x.hidden = all; });
       const opts = all ? REMIND_ALLDAY : REMIND_TIMED;
       const cur = f.remind.value || remindStr;
       f.remind.innerHTML = opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
@@ -594,6 +633,14 @@ function openEditor(ev, date, preset) {
     f.remind.value = remindStr;
     syncAllDay();
     f.date.onchange = () => { if (!f.endDate.value || f.endDate.value < f.date.value) f.endDate.value = f.date.value; };
+    // 시작 시간을 바꾸면 같은 날 일정은 종료 시간을 1시간 뒤로 맞춤
+    f.time.onchange = () => {
+      if (!f.time.value || f.endDate.value !== f.date.value) return;
+      if (!f.endTime.value || f.endTime.value <= f.time.value) {
+        const [h, m] = f.time.value.split(':').map(Number);
+        f.endTime.value = h >= 23 ? '23:59' : `${pad(h + 1)}:${pad(m)}`;
+      }
+    };
 
     const $ph = root.querySelector('.photos');
     const drawPhotos = () => {
@@ -650,6 +697,8 @@ function openEditor(ev, date, preset) {
         createdBy: d.createdBy || me(), updatedBy: me(), updatedAtMs: Date.now(),
         lastAction: isNew ? 'create' : 'update', notifyPending: true,
       };
+      const moved = !isNew && ['date', 'endDate', 'allDay', 'time', 'endTime'].some((k) => (d[k] ?? '') !== (data[k] ?? ''));
+      data.rsvp = isNew || moved ? {} : (d.rsvp || {});
       data.nextReminderAt = nextReminderAt(data, Date.now());
       if (!isNew) data.id = d.id;
       store.saveEvent(cid, data);

@@ -83,7 +83,7 @@ for (const c of couples.docs) {
     const others = members.filter((u) => u !== ev.updatedBy);
     if (others.length && now - (ev.updatedAtMs || 0) <= CHANGE_MAX_AGE_MS) {
       const verb = ev.lastAction === 'create' ? '추가' : '수정';
-      await send(others, APP_TITLE, verb === '추가' ? '새 일정이 등록되었습니다' : '일정이 변경되었습니다');
+      await send(others, APP_TITLE, ev.lastAction === 'rsvp' ? '일정에 참여 여부가 등록되었습니다' : verb === '추가' ? '새 일정이 등록되었습니다' : '일정이 변경되었습니다');
     }
     if (!DRY) await d.ref.update({ notifyPending: false });
   }
