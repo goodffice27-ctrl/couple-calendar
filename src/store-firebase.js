@@ -6,7 +6,7 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot,
-  serverTimestamp, arrayUnion, Timestamp,
+  serverTimestamp, arrayUnion, Timestamp, getDocs, increment, deleteField,
 } from 'firebase/firestore';
 import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
 
@@ -28,6 +28,12 @@ export function createFirebaseStore(cfg) {
     localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
   });
   const fail = (p) => p.catch((e) => console.error(e));
+  const colRef = (cid, path) => collection(db, 'couples', cid, ...path.split('/'));
+  const docRef = (cid, path) => doc(db, 'couples', cid, ...path.split('/'));
+  // patch 값의 특수 표기: {__inc: n} → 증감, {__del: 1} → 필드 삭제
+  const conv = (patch) => Object.fromEntries(Object.entries(patch).map(([k, v]) => [k,
+    v && typeof v === 'object' && '__inc' in v ? increment(v.__inc)
+      : v && typeof v === 'object' && v.__del ? deleteField() : v]));
 
   return {
     mode: 'firebase',
@@ -123,6 +129,31 @@ export function createFirebaseStore(cfg) {
       fail(setDoc(ref, data));
       return ref.id;
     },
+    // ---- 범용(게시판·댓글·장소) ----
+    watchCol(cid, path, cb, onErr) {
+      let synced = false;
+      return onSnapshot(colRef(cid, path), { includeMetadataChanges: true }, (qs) => {
+        const changes = synced
+          ? qs.docChanges()
+            .filter((c) => !c.doc.metadata.hasPendingWrites)
+            .map((c) => ({ type: c.type, ev: { id: c.doc.id, ...c.doc.data() } }))
+          : [];
+        if (!qs.metadata.fromCache) synced = true;
+        cb(qs.docs.map((d) => ({ id: d.id, ...d.data() })), { fromCache: qs.metadata.fromCache, changes });
+      }, onErr);
+    },
+    putDoc(cid, path, data) {
+      const { id, ...d } = data;
+      const ref = id ? docRef(cid, `${path}/${id}`) : doc(colRef(cid, path));
+      fail(setDoc(ref, d));
+      return ref.id;
+    },
+    patchDoc: (cid, path, patch) => fail(updateDoc(docRef(cid, path), conv(patch))),
+    delDoc: (cid, path) => fail(deleteDoc(docRef(cid, path))),
+    async listOnce(cid, path) {
+      return (await getDocs(colRef(cid, path))).docs.map((d) => ({ id: d.id, ...d.data() }));
+    },
+
     deleteEvent: (cid, id) => fail(deleteDoc(doc(db, 'couples', cid, 'events', id))),
 
     addPhoto(cid, data, uid) {

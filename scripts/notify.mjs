@@ -1,5 +1,5 @@
 // 푸시 알림 발송기 (GitHub Actions에서 5분마다 실행)
-// 1) 일정 알림(n분 전)  2) 상대가 일정을 추가·수정했을 때  3) 기념일·생일(당일·7일 전, 오전 9시 이후 1회)
+// 1) 일정 알림(n분 전)  2) 상대의 일정 변경·게시판 글/댓글·장소 저장  3) 기념일·생일(당일·7일 전, 오전 9시 이후 1회)
 import admin from 'firebase-admin';
 import { nextReminderAt, kstTodayStr, toNum, toStr, milestonesOn } from '../src/recur.js';
 
@@ -96,6 +96,33 @@ for (const c of couples.docs) {
       const who = names[ev.updatedBy] || '상대';
       const verb = ev.lastAction === 'create' ? '추가' : '수정';
       await send(others, `${who}님이 일정을 ${verb}했어요`, `${ev.title} · ${whenText(ev, ev.date)}`);
+    }
+    if (!DRY) await d.ref.update({ notifyPending: false });
+  }
+
+  // 2-2) 게시판: 새 글·댓글
+  const posts = await c.ref.collection('posts').where('notifyPending', '==', true).get();
+  for (const d of posts.docs) {
+    const p = d.data();
+    const others = members.filter((u) => u !== p.updatedBy);
+    if (others.length && now - (p.updatedAtMs || 0) <= CHANGE_MAX_AGE_MS) {
+      const who = names[p.updatedBy] || '상대';
+      if (p.lastAction === 'comment') await send(others, `${who}님이 댓글을 남겼어요`, p.lastSnippet || '');
+      else if (p.lastAction === 'post') await send(others, `${who}님이 게시판에 글을 올렸어요`, String(p.body || '사진').slice(0, 80));
+    }
+    if (!DRY) await d.ref.update({ notifyPending: false });
+  }
+
+  // 2-3) 장소 앨범: 새 장소·방문 기록
+  const places = await c.ref.collection('places').where('notifyPending', '==', true).get();
+  for (const d of places.docs) {
+    const p = d.data();
+    const others = members.filter((u) => u !== p.updatedBy);
+    if (others.length && now - (p.updatedAtMs || 0) <= CHANGE_MAX_AGE_MS) {
+      const who = names[p.updatedBy] || '상대';
+      const where = [p.r1, p.r2].filter(Boolean).join(' ');
+      if (p.lastAction === 'create') await send(others, `${who}님이 장소를 저장했어요`, `${p.name}${where ? ` · ${where}` : ''}`);
+      else if (p.lastAction === 'visited') await send(others, `${who}님이 다녀온 곳을 기록했어요`, `${p.name}${p.rating ? ` · ${'★'.repeat(p.rating)}` : ''}`);
     }
     if (!DRY) await d.ref.update({ notifyPending: false });
   }

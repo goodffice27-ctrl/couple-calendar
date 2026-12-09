@@ -2,6 +2,7 @@ import { createFirebaseStore } from './store-firebase.js';
 import { createDemoStore } from './store-demo.js';
 import { toNum, toStr, occurrencesBetween, spanDays, nextReminderAt, milestonesOn, daysTogether } from './recur.js';
 import { HOLIDAYS } from './holidays.js';
+import { MAP_PROVIDER, parseRegion, regionLabel, REGION_ORDER, distanceM, fmtDist, parseShared, naverSearchUrl, naverRouteUrl, geocode, createMap, getPosition } from './geo.js';
 
 const CFG = self.APP_CONFIG || {};
 const APP_NAME = CFG.appName || '우리 달력';
@@ -23,6 +24,14 @@ const ICON = {
   heart: '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 4.3 2.4h2c.7-1.2 2.2-2.4 4.3-2.4 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg>',
   repeat: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>',
   bell: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>',
+  board: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 8.5h8M8 12.5h5"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+  comment: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/></svg>',
+  heartO: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20.5s-7.5-4.6-9.6-9.2C.9 7.9 3 4 6.7 4c2.1 0 3.6 1.2 4.3 2.4h2C13.7 5.2 15.2 4 17.3 4 21 4 23.1 7.9 21.6 11.3 19.5 15.9 12 20.5 12 20.5z"/></svg>',
+  send: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>',
+  locate: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>',
+  more: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
   camera: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
 };
 
@@ -63,7 +72,17 @@ function toast(msg, ms = 2600) {
 const S = {
   user: null, profile: null, couple: null, events: [], eventsLoaded: false, offline: false,
   y: 0, m: 0, sel: localToday(), photoCache: new Map(),
+  tab: localStorage.getItem('cc-tab') || 'cal',
+  posts: [], places: [],
+  placeView: 'list', placeStatus: 'all', placeR1: 'all', radiusKm: 5, myPos: null,
 };
+const pendingShare = (() => {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('sx') && !q.has('su') && !q.has('st')) return null;
+  history.replaceState(null, '', location.pathname);
+  return parseShared(q.get('sx') || '', q.get('su') || '', q.get('st') || '');
+})();
+if (pendingShare) S.tab = 'places';
 { const t = localToday(); S.y = Number(t.slice(0, 4)); S.m = Number(t.slice(5, 7)) - 1; }
 let rootSubs = [];
 let coupleSubs = [];
@@ -114,7 +133,41 @@ function subscribeCouple(cid) {
       }
       render();
     }, () => renderError('일정을 불러오지 못했습니다.')),
+    store.watchCol(cid, 'posts', (docs, meta = {}) => {
+      notifyChanges(S.posts, meta.changes, (d, isNew) => (d.lastAction === 'comment'
+        ? `${nameOf(d.updatedBy)}님이 게시글에 댓글을 남겼어요`
+        : `${nameOf(d.updatedBy)}님이 게시판에 ${isNew ? '새 글을 올렸어요' : '글을 수정했어요'}`));
+      S.posts = docs;
+      if (S.tab === 'board') markSeen('board');
+      render();
+      if (sheetRefresh) sheetRefresh();
+    }),
+    store.watchCol(cid, 'places', (docs, meta = {}) => {
+      notifyChanges(S.places, meta.changes, (d, isNew) => `${nameOf(d.updatedBy)}님이 장소 '${d.name}'을(를) ${isNew ? '저장했어요' : '수정했어요'}`);
+      S.places = docs;
+      if (S.tab === 'places') markSeen('places');
+      render();
+      if (sheetRefresh) sheetRefresh();
+    }),
   ];
+}
+
+// 상대방의 의미 있는 변경(작성·수정·댓글)만 알림. 하트 등은 제외(updatedAtMs가 바뀔 때만).
+function notifyChanges(prevList, changes, msg) {
+  const prev = new Map(prevList.map((d) => [d.id, d]));
+  for (const ch of changes || []) {
+    const d = ch.ev;
+    if (ch.type === 'removed' || !d.updatedBy || d.updatedBy === me()) continue;
+    const p = prev.get(d.id);
+    if (ch.type === 'added' || !p || p.updatedAtMs !== d.updatedAtMs) toast(msg(d, ch.type === 'added' || !p));
+  }
+}
+const seenKey = (tab) => `cc-seen-${tab}-${me()}`;
+function markSeen(tab) { localStorage.setItem(seenKey(tab), String(Date.now())); }
+function unread(tab) {
+  const seen = Number(localStorage.getItem(seenKey(tab)) || 0);
+  const list = tab === 'board' ? S.posts : S.places;
+  return list.filter((d) => d.updatedBy && d.updatedBy !== me() && (d.updatedAtMs || 0) > seen).length;
 }
 
 // ---------- 화면: 로딩/오류/로그인/연결 ----------
@@ -230,6 +283,70 @@ function itemsForRange(a, b) {
 
 function render() {
   if (!S.couple || !S.eventsLoaded) return renderLoading();
+  if (mapCtl && S.tab === 'places' && S.placeView === 'map' && document.getElementById('placeMap')) {
+    refreshPlaceMap();
+    const listEl = $app.querySelector('.near-list');
+    if (listEl) listEl.innerHTML = nearListHtml();
+    bindNearList();
+    return;
+  }
+  destroyPlaceMap();
+  const body = S.tab === 'board' ? boardHtml() : S.tab === 'places' ? placesHtml() : calHtml();
+  $app.innerHTML = headerHtml() + body + tabbarHtml();
+  bindCommon();
+  if (S.tab === 'board') bindBoard();
+  else if (S.tab === 'places') bindPlaces();
+  else bindMain();
+  if (pendingShareOnce()) setTimeout(() => openPlaceEditor(null, pendingShare), 300);
+}
+
+let shareUsed = false;
+function pendingShareOnce() { if (!pendingShare || shareUsed) return false; shareUsed = true; return true; }
+
+function headerHtml() {
+  const pName = partnerUid() ? nameOf(partnerUid()) : null;
+  const dd = daysTogether(S.couple, toNum(localToday()));
+  return `
+  <header class="top">
+    <button class="couple" data-act="anniv">
+      <span class="names">${esc(nameOf(me()))} <span class="heart">${ICON.heart}</span> ${esc(pName || '?')}</span>
+      ${dd && dd > 0 ? `<span class="dday">D+${dd}</span>` : ''}
+    </button>
+    <div class="top-actions">
+      ${store.mode === 'demo' ? '<span class="pill">데모</span>' : ''}
+      ${S.offline ? '<span class="pill warn">오프라인</span>' : ''}
+      <button class="icon" data-act="settings" aria-label="설정">${ICON.gear}</button>
+    </div>
+  </header>
+  ${!pName ? `<button class="invite-banner" data-act="invite">상대를 초대해 주세요 · 초대 코드 보기</button>` : ''}`;
+}
+
+function tabbarHtml() {
+  const b = (t) => { const n = S.tab === t ? 0 : unread(t); return n ? `<i class="badge">${n > 9 ? '9+' : n}</i>` : ''; };
+  return `<nav class="tabbar">
+    <button data-tab="cal" class="${S.tab === 'cal' ? 'on' : ''}">${ICON.cal}<span>달력</span></button>
+    <button data-tab="board" class="${S.tab === 'board' ? 'on' : ''}">${ICON.board}<span>게시판</span>${b('board')}</button>
+    <button data-tab="places" class="${S.tab === 'places' ? 'on' : ''}">${ICON.pin}<span>장소</span>${b('places')}</button>
+  </nav>`;
+}
+
+function bindCommon() {
+  const act = (name, fn) => { const el = $app.querySelector(`[data-act=${name}]`); if (el) el.onclick = fn; };
+  act('settings', openSettings);
+  act('anniv', openAnniv);
+  act('invite', openInvite);
+  $app.querySelectorAll('[data-tab]').forEach((el) => {
+    el.onclick = () => {
+      S.tab = el.dataset.tab;
+      localStorage.setItem('cc-tab', S.tab);
+      if (S.tab !== 'cal') markSeen(S.tab);
+      window.scrollTo(0, 0);
+      render();
+    };
+  });
+}
+
+function calHtml() {
   const today = localToday();
   const tNum = toNum(today);
   const first = toNum(`${S.y}-${pad(S.m + 1)}-01`);
@@ -238,8 +355,6 @@ function render() {
   const weeks = Math.ceil((dowOf(first) + daysInMonth) / 7);
   const gridEnd = gridStart + weeks * 7 - 1;
   const items = itemsForRange(gridStart, gridEnd);
-  const pName = partnerUid() ? nameOf(partnerUid()) : null;
-  const dd = daysTogether(S.couple, tNum);
 
   let cells = '';
   for (let n = gridStart; n <= gridEnd; n++) {
@@ -265,19 +380,8 @@ function render() {
     cells += `<button class="${cls.join(' ')}" data-day="${ds}"><span class="num">${Number(ds.slice(8))}</span>${hol ? `<span class="hol">${esc(hol)}</span>` : ''}<span class="chips">${shown}</span></button>`;
   }
 
-  $app.innerHTML = `
-  <header class="top">
-    <button class="couple" data-act="anniv">
-      <span class="names">${esc(nameOf(me()))} <span class="heart">${ICON.heart}</span> ${esc(pName || '?')}</span>
-      ${dd && dd > 0 ? `<span class="dday">D+${dd}</span>` : ''}
-    </button>
-    <div class="top-actions">
-      ${store.mode === 'demo' ? '<span class="pill">데모</span>' : ''}
-      ${S.offline ? '<span class="pill warn">오프라인</span>' : ''}
-      <button class="icon" data-act="settings" aria-label="설정">${ICON.gear}</button>
-    </div>
-  </header>
-  ${!pName ? `<button class="invite-banner" data-act="invite">상대를 초대해 주세요 · 초대 코드 보기</button>` : ''}
+
+  return `
   <div class="monthbar">
     <button class="icon" data-act="prev" aria-label="이전 달">${ICON.left}</button>
     <h1>${S.y}년 ${S.m + 1}월</h1>
@@ -289,8 +393,6 @@ function render() {
   <div class="grid" style="grid-template-rows:repeat(${weeks},1fr)">${cells}</div>
   <section class="agenda">${renderAgenda(items)}</section>
   <button class="fab" data-act="add" aria-label="일정 추가">${ICON.plus}</button>`;
-
-  bindMain();
 }
 
 function renderAgenda(itemsMap) {
@@ -352,9 +454,6 @@ function bindMain() {
   act('next', () => moveMonth(1));
   act('today', () => { const t = localToday(); S.y = Number(t.slice(0, 4)); S.m = Number(t.slice(5, 7)) - 1; S.sel = t; render(); });
   act('add', () => openEditor(null, S.sel));
-  act('settings', openSettings);
-  act('anniv', openAnniv);
-  act('invite', openInvite);
   $app.querySelectorAll('[data-act=edit]').forEach((el) => {
     el.onclick = () => { const ev = S.events.find((e) => e.id === el.dataset.id); if (ev) openEditor(ev); };
   });
@@ -370,16 +469,22 @@ function bindMain() {
 
 // ---------- 하단 시트 ----------
 let sheetOpen = false;
+let sheetCleanup = null;
+let sheetRefresh = null;
+function runSheetCleanup() { if (sheetCleanup) { try { sheetCleanup(); } catch {} } sheetCleanup = null; sheetRefresh = null; }
 function openSheet(html, mount, cls = '') {
+  runSheetCleanup();
   $sheetRoot.innerHTML = `<div class="backdrop"></div><div class="sheet ${cls}" role="dialog"><div class="grab"></div>${html}</div>`;
   requestAnimationFrame(() => $sheetRoot.classList.add('open'));
   $sheetRoot.querySelector('.backdrop').onclick = () => closeSheet();
   if (!sheetOpen) { history.pushState({ sheet: 1 }, ''); sheetOpen = true; }
-  mount && mount($sheetRoot.querySelector('.sheet'));
+  const c = mount && mount($sheetRoot.querySelector('.sheet'));
+  if (typeof c === 'function') sheetCleanup = c;
 }
 function closeSheet(fromPop) {
   if (!sheetOpen) return;
   sheetOpen = false;
+  runSheetCleanup();
   $sheetRoot.classList.remove('open');
   setTimeout(() => { if (!sheetOpen) $sheetRoot.innerHTML = ''; }, 220);
   if (!fromPop) history.back();
@@ -404,12 +509,12 @@ async function preparePhoto(file) {
 }
 
 // ---------- 일정 편집 ----------
-function openEditor(ev, date) {
+function openEditor(ev, date, preset) {
   const isNew = !ev;
   const pid = partnerUid();
   const d = ev ? { ...ev } : {
     title: '', date, endDate: date, allDay: true, time: '12:00', endTime: '13:00',
-    owner: me(), repeat: 'none', remind: null, memo: '', photos: [],
+    owner: me(), repeat: 'none', remind: null, memo: '', photos: [], ...(preset || {}),
   };
   const photos = [...(d.photos || [])];
   const removed = [];
@@ -648,3 +753,595 @@ function openSettings() {
     on('logout', () => { if (confirm(store.mode === 'demo' ? '데모 데이터를 초기화할까요?' : '로그아웃할까요?')) { closeSheet(); store.signOut(); } });
   });
 }
+
+// ======================================================================
+// 게시판
+// ======================================================================
+function relTime(ms) {
+  const d = Date.now() - (ms || 0);
+  if (d < 60000) return '방금';
+  if (d < 3600000) return `${Math.floor(d / 60000)}분 전`;
+  if (d < 86400000) return `${Math.floor(d / 3600000)}시간 전`;
+  const t = new Date(ms); const n = new Date();
+  return t.getFullYear() === n.getFullYear() ? `${t.getMonth() + 1}월 ${t.getDate()}일` : `${t.getFullYear()}.${t.getMonth() + 1}.${t.getDate()}`;
+}
+const linkify = (text) => esc(text).replace(/https:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
+const avatar = (uid) => `<span class="avatar" style="background:${colorOf(uid)}">${esc(nameOf(uid).slice(0, 1))}</span>`;
+function photoStrip(photos, max = 3) {
+  if (!photos || !photos.length) return '';
+  const shown = photos.slice(0, max);
+  return `<div class="pstrip n${shown.length}">${shown.map((ph, i) => `<span><img src="${esc(ph.thumb)}" alt="">${i === max - 1 && photos.length > max ? `<b>+${photos.length - max}</b>` : ''}</span>`).join('')}</div>`;
+}
+
+function boardHtml() {
+  const list = [...S.posts].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.createdAtMs || 0) - (a.createdAtMs || 0));
+  const cards = list.map((p) => {
+    const hearts = Object.keys(p.hearts || {}).length;
+    const mine = !!(p.hearts || {})[me()];
+    return `<article class="post" data-post="${esc(p.id)}">
+      <div class="post-head">${avatar(p.createdBy)}<span class="post-who">${esc(nameOf(p.createdBy))}</span><span class="muted small">${relTime(p.createdAtMs)}${p.editedAtMs ? ' · 수정됨' : ''}</span>${p.pinned ? '<span class="pin-badge">고정</span>' : ''}</div>
+      <div class="post-body clamp">${linkify(p.body)}</div>
+      ${photoStrip(p.photos)}
+      <div class="post-foot">
+        <button class="react ${mine ? 'on' : ''}" data-heart="${esc(p.id)}">${mine ? ICON.heart : ICON.heartO}<span>${hearts || ''}</span></button>
+        <span class="react">${ICON.comment}<span>${p.commentCount || ''}</span></span>
+      </div>
+    </article>`;
+  }).join('');
+  return `<div class="page-head"><h1>게시판</h1></div>
+    <section class="feed">${cards || '<p class="empty">첫 글을 남겨 보세요.<br>데이트 후기, 가고 싶은 곳, 서로에게 하고 싶은 말 무엇이든 좋아요.</p>'}</section>
+    <button class="fab" data-act="newpost" aria-label="글쓰기">${ICON.plus}</button>`;
+}
+
+function toggleHeart(p) {
+  const on = !(p.hearts || {})[me()];
+  store.patchDoc(S.couple.id, `posts/${p.id}`, { [`hearts.${me()}`]: on ? true : { __del: 1 } });
+}
+
+function bindBoard() {
+  const add = $app.querySelector('[data-act=newpost]');
+  if (add) add.onclick = () => openPostEditor(null);
+  $app.querySelectorAll('[data-post]').forEach((el) => {
+    el.onclick = (e) => {
+      if (e.target.closest('a')) return;
+      const hb = e.target.closest('[data-heart]');
+      const p = S.posts.find((x) => x.id === el.dataset.post);
+      if (!p) return;
+      if (hb) { e.stopPropagation(); toggleHeart(p); return; }
+      openPost(p.id);
+    };
+  });
+}
+
+function photoPicker(root, photos, removed, input) {
+  const $ph = root.querySelector('.photos');
+  const draw = () => {
+    $ph.innerHTML = photos.map((p, i) => `<span class="ph"><img src="${esc(p.thumb)}" data-i="${i}" alt=""><button type="button" class="ph-x" data-rm="${i}" aria-label="사진 삭제">×</button></span>`).join('')
+      + `<button type="button" class="ph-add" aria-label="사진 추가">${ICON.camera}</button>`;
+    $ph.querySelector('.ph-add').onclick = () => input.click();
+    $ph.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => { const [p] = photos.splice(Number(b.dataset.rm), 1); if (p.id) removed.push(p.id); draw(); }; });
+    $ph.querySelectorAll('img').forEach((im) => { im.onclick = () => viewPhoto(photos[Number(im.dataset.i)]); });
+  };
+  input.onchange = async () => {
+    const files = [...input.files].slice(0, 10 - photos.length);
+    if (!files.length) return;
+    toast('사진을 준비하고 있어요…');
+    for (const file of files) { try { photos.push(await preparePhoto(file)); } catch { toast('사진을 불러오지 못했습니다.'); } }
+    input.value = '';
+    draw();
+  };
+  draw();
+}
+function savePhotos(photos, removed) {
+  const cid = S.couple.id;
+  const out = photos.map((p) => (p.id ? { id: p.id, thumb: p.thumb } : { id: store.addPhoto(cid, p.full, me()), thumb: p.thumb }));
+  for (const id of removed) store.deletePhoto(cid, id);
+  return out;
+}
+
+function openPostEditor(post) {
+  const isNew = !post;
+  const photos = [...((post && post.photos) || [])];
+  const removed = [];
+  openSheet(`
+  <form class="editor" id="postForm" autocomplete="off">
+    <div class="sheet-head">
+      <button type="button" class="link" data-x="cancel">취소</button>
+      <h3>${isNew ? '새 글' : '글 수정'}</h3>
+      <button type="submit" class="link strong">${isNew ? '올리기' : '저장'}</button>
+    </div>
+    <textarea name="body" rows="7" placeholder="무엇이든 남겨 보세요" maxlength="3000" class="post-input">${esc(post ? post.body : '')}</textarea>
+    <div class="photos"></div>
+    <input type="file" accept="image/*" multiple hidden name="file">
+    <div class="field row between"><span>상단에 고정</span><label class="switch"><input type="checkbox" name="pinned" ${post && post.pinned ? 'checked' : ''}><span></span></label></div>
+  </form>`, (root) => {
+    const f = root.querySelector('#postForm');
+    photoPicker(root, photos, removed, f.file);
+    root.querySelector('[data-x=cancel]').onclick = () => closeSheet();
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      const body = f.body.value.trim();
+      if (!body && !photos.length) return toast('내용을 입력해 주세요');
+      let saved;
+      try { saved = savePhotos(photos, removed); } catch (er) { return toast(er.message || '사진을 저장하지 못했습니다.'); }
+      const now = Date.now();
+      const cid = S.couple.id;
+      if (isNew) {
+        store.putDoc(cid, 'posts', {
+          body, photos: saved, pinned: f.pinned.checked, hearts: {}, commentCount: 0,
+          createdBy: me(), createdAtMs: now, updatedBy: me(), updatedAtMs: now, lastAction: 'post', notifyPending: true,
+        });
+      } else {
+        store.patchDoc(cid, `posts/${post.id}`, {
+          body, photos: saved, pinned: f.pinned.checked, editedAtMs: now,
+          updatedBy: me(), updatedAtMs: now, lastAction: 'post-edit',
+        });
+      }
+      closeSheet();
+      toast(isNew ? '글을 올렸습니다' : '수정했습니다');
+    };
+    if (isNew) setTimeout(() => f.body.focus(), 250);
+  });
+}
+
+function openPost(id) {
+  const cid = S.couple.id;
+  let comments = [];
+  openSheet(`
+  <div class="post-detail">
+    <div class="sheet-head">
+      <button type="button" class="link" data-x="close">닫기</button>
+      <h3>게시글</h3>
+      <button type="button" class="icon" data-x="menu" aria-label="더보기">${ICON.more}</button>
+    </div>
+    <div class="menu" hidden></div>
+    <div class="pd"></div>
+    <h4 class="cm-title">댓글</h4>
+    <div class="comments"></div>
+    <form class="comment-bar" autocomplete="off">
+      <input name="c" placeholder="댓글 달기" maxlength="500">
+      <button aria-label="보내기">${ICON.send}</button>
+    </form>
+  </div>`, (root) => {
+    const post = () => S.posts.find((x) => x.id === id);
+    const drawPost = () => {
+      const p = post();
+      if (!p) { closeSheet(); return; }
+      const hearts = Object.keys(p.hearts || {}).length;
+      const mine = !!(p.hearts || {})[me()];
+      root.querySelector('.pd').innerHTML = `
+        <div class="post-head">${avatar(p.createdBy)}<span class="post-who">${esc(nameOf(p.createdBy))}</span><span class="muted small">${relTime(p.createdAtMs)}${p.editedAtMs ? ' · 수정됨' : ''}</span>${p.pinned ? '<span class="pin-badge">고정</span>' : ''}</div>
+        <div class="post-body">${linkify(p.body)}</div>
+        ${(p.photos || []).length ? `<div class="pd-photos">${p.photos.map((ph, i) => `<img src="${esc(ph.thumb)}" data-i="${i}" alt="">`).join('')}</div>` : ''}
+        <div class="post-foot"><button class="react ${mine ? 'on' : ''}" data-x="heart">${mine ? ICON.heart : ICON.heartO}<span>${hearts ? `좋아요 ${hearts}` : '좋아요'}</span></button></div>`;
+      root.querySelector('[data-x=heart]').onclick = () => toggleHeart(p);
+      root.querySelectorAll('.pd-photos img').forEach((im) => { im.onclick = () => viewPhoto(p.photos[Number(im.dataset.i)]); });
+      const menu = root.querySelector('.menu');
+      const mineP = p.createdBy === me();
+      menu.innerHTML = `${mineP ? '<button data-m="edit">수정</button>' : ''}<button data-m="pin">${p.pinned ? '고정 해제' : '상단 고정'}</button>${mineP ? '<button data-m="del" class="danger-t">삭제</button>' : ''}`;
+      menu.querySelectorAll('[data-m]').forEach((b) => {
+        b.onclick = async () => {
+          menu.hidden = true;
+          if (b.dataset.m === 'edit') { closeSheet(); setTimeout(() => openPostEditor(p), 260); }
+          if (b.dataset.m === 'pin') store.patchDoc(cid, `posts/${id}`, { pinned: !p.pinned });
+          if (b.dataset.m === 'del' && confirm('이 글을 삭제할까요? 댓글도 함께 삭제됩니다.')) {
+            closeSheet();
+            const cs = await store.listOnce(cid, `posts/${id}/comments`).catch(() => []);
+            for (const c of cs) store.delDoc(cid, `posts/${id}/comments/${c.id}`);
+            for (const ph of p.photos || []) store.deletePhoto(cid, ph.id);
+            store.delDoc(cid, `posts/${id}`);
+            toast('삭제했습니다');
+          }
+        };
+      });
+    };
+    const drawComments = () => {
+      const box = root.querySelector('.comments');
+      box.innerHTML = comments.map((c) => `
+        <div class="cm">${avatar(c.createdBy)}
+          <div class="cm-main"><div class="cm-head"><b>${esc(nameOf(c.createdBy))}</b><span class="muted small">${relTime(c.createdAtMs)}</span>${c.createdBy === me() ? `<button class="cm-del" data-del="${esc(c.id)}">삭제</button>` : ''}</div>
+          <div class="cm-body">${linkify(c.body)}</div></div>
+        </div>`).join('') || '<p class="muted small cm-empty">첫 댓글을 남겨 보세요</p>';
+      box.querySelectorAll('[data-del]').forEach((b) => {
+        b.onclick = () => {
+          if (!confirm('댓글을 삭제할까요?')) return;
+          store.delDoc(cid, `posts/${id}/comments/${b.dataset.del}`);
+          store.patchDoc(cid, `posts/${id}`, { commentCount: { __inc: -1 } });
+        };
+      });
+    };
+    drawPost();
+    drawComments();
+    sheetRefresh = drawPost;
+    root.querySelector('[data-x=close]').onclick = () => closeSheet();
+    root.querySelector('[data-x=menu]').onclick = () => { const m = root.querySelector('.menu'); m.hidden = !m.hidden; };
+    const form = root.querySelector('.comment-bar');
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const body = form.c.value.trim();
+      if (!body) return;
+      const now = Date.now();
+      store.putDoc(cid, `posts/${id}/comments`, { body, createdBy: me(), createdAtMs: now });
+      store.patchDoc(cid, `posts/${id}`, {
+        commentCount: { __inc: 1 }, updatedBy: me(), updatedAtMs: now,
+        lastAction: 'comment', lastSnippet: body.slice(0, 80), notifyPending: true,
+      });
+      form.c.value = '';
+    };
+    const unsub = store.watchCol(cid, `posts/${id}/comments`, (docs) => {
+      comments = docs.sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
+      drawComments();
+    });
+    return unsub;
+  }, 'tall');
+}
+
+// ======================================================================
+// 장소 앨범 (네이버 플레이스 저장, 지역별 정리, 내 주변 지도, 길안내)
+// ======================================================================
+const CATS = ['맛집', '카페', '술집', '데이트', '여행', '숙소', '기타'];
+const STATUS = { want: '가고 싶은 곳', visited: '다녀온 곳' };
+const STATUS_COLOR = { want: '#4C6EF5', visited: '#20C997' };
+const RADII = [1, 3, 5, 10];
+const DEFAULT_CENTER = { lat: 37.5665, lng: 126.978 }; // 서울시청
+let mapCtl = null;
+let mapInitToken = 0;
+
+const stars = (n) => (n ? `<span class="stars">${'★'.repeat(n)}<i>${'★'.repeat(5 - n)}</i></span>` : '');
+function filteredPlaces() {
+  return S.places.filter((p) => (S.placeStatus === 'all' || p.status === S.placeStatus));
+}
+
+function placesHtml() {
+  const head = `<div class="page-head"><h1>장소 앨범</h1>
+    <div class="seg-sm"><button data-pv="list" class="${S.placeView === 'list' ? 'on' : ''}">목록</button><button data-pv="map" class="${S.placeView === 'map' ? 'on' : ''}">내 주변 지도</button></div></div>`;
+  const cnt = (st) => S.places.filter((p) => st === 'all' || p.status === st).length;
+  const statusChips = `<div class="chips-row">${[['all', '전체'], ['want', STATUS.want], ['visited', STATUS.visited]].map(([v, l]) => `<button class="fchip ${S.placeStatus === v ? 'on' : ''}" data-st="${v}">${l} <i>${cnt(v)}</i></button>`).join('')}</div>`;
+
+  if (S.placeView === 'map') {
+    return `${head}${statusChips}
+      <div class="chips-row radius">${RADII.map((r) => `<button class="fchip ${S.radiusKm === r ? 'on' : ''}" data-r="${r}">${r}km</button>`).join('')}</div>
+      <div class="map-wrap"><div id="placeMap" class="place-map"></div><button class="map-locate" data-act="locate" aria-label="내 위치">${ICON.locate}</button></div>
+      <div class="near-list">${nearListHtml()}</div>`;
+  }
+
+  const list = filteredPlaces();
+  const r1s = REGION_ORDER.filter((r) => list.some((p) => p.r1 === r));
+  if (list.some((p) => !p.r1)) r1s.push('');
+  if (S.placeR1 !== 'all' && !r1s.includes(S.placeR1)) S.placeR1 = 'all';
+  const regionChips = r1s.length > 1 ? `<div class="chips-row">${[['all', '전국'], ...r1s.map((r) => [r, r || '미확인'])].map(([v, l]) => `<button class="fchip ${S.placeR1 === v ? 'on' : ''}" data-r1="${esc(v)}">${esc(l)}</button>`).join('')}</div>` : '';
+  const shown = list.filter((p) => S.placeR1 === 'all' || (p.r1 || '') === S.placeR1);
+  const groups = new Map();
+  for (const p of shown) { const k = regionLabel(p); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+  const order = (k) => { const r = k.split(' ')[0]; const i = REGION_ORDER.indexOf(r); return i < 0 ? 99 : i; };
+  const keys = [...groups.keys()].sort((a, b) => order(a) - order(b) || a.localeCompare(b, 'ko'));
+  const sections = keys.map((k) => `
+    <section class="region"><h2>${esc(k)} <span>${groups.get(k).length}</span></h2>
+      <div class="album">${groups.get(k).sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0)).map(placeCard).join('')}</div>
+    </section>`).join('');
+  return `${head}${statusChips}${regionChips}
+    ${sections || `<p class="empty place-empty">아직 저장한 장소가 없어요.<br>네이버 지도에서 장소를 <b>공유 → ${esc(APP_NAME)}</b>로 보내거나<br><b>+</b> 버튼으로 추가해 보세요.</p>`}
+    <button class="fab" data-act="addplace" aria-label="장소 추가">${ICON.plus}</button>`;
+}
+
+function placeCard(p) {
+  const cover = (p.photos || [])[0];
+  return `<button class="pcard" data-place="${esc(p.id)}">
+    <span class="pcover" style="--c:${STATUS_COLOR[p.status] || '#868E96'}">${cover ? `<img src="${esc(cover.thumb)}" alt="">` : `<em>${esc(p.category || '장소')}</em>`}
+      <span class="pstatus ${p.status}">${STATUS[p.status] || ''}</span></span>
+    <span class="pname">${esc(p.name)}</span>
+    <span class="pmeta">${esc(p.category || '')}${p.lat == null ? ' · <i class="warn-t">위치 미확인</i>' : ''}</span>
+    ${p.status === 'visited' ? stars(p.rating) : ''}
+  </button>`;
+}
+
+function nearItems() {
+  const pos = S.myPos;
+  const withPos = filteredPlaces().filter((p) => p.lat != null && p.lng != null);
+  if (!pos) return { near: withPos.map((p) => ({ p, d: null })), noCoord: filteredPlaces().length - withPos.length };
+  const r = S.radiusKm * 1000;
+  const near = withPos.map((p) => ({ p, d: distanceM(pos, p) })).filter((x) => x.d <= r).sort((a, b) => a.d - b.d);
+  return { near, noCoord: filteredPlaces().length - withPos.length };
+}
+function nearListHtml() {
+  const { near, noCoord } = nearItems();
+  const head = S.myPos
+    ? `<h2>내 주변 ${S.radiusKm}km <span>${near.length}곳</span></h2>`
+    : '<h2>내 위치 확인 중</h2><p class="muted small">위치 권한을 허용하면 내 주변 장소를 거리순으로 보여 드려요.</p>';
+  const rows = near.map(({ p, d }) => `<button class="near" data-place="${esc(p.id)}">
+      <span class="dot" style="background:${STATUS_COLOR[p.status]}"></span>
+      <span class="near-main"><b>${esc(p.name)}</b><span class="muted small">${esc([p.category, STATUS[p.status], regionLabel(p)].filter(Boolean).join(' · '))}</span></span>
+      <span class="near-d">${d != null ? fmtDist(d) : ''}</span></button>`).join('');
+  const empty = S.myPos && !near.length ? `<p class="empty">반경 ${S.radiusKm}km 안에 저장한 장소가 없어요.</p>` : '';
+  return head + rows + empty + (noCoord ? `<p class="muted small note">주소로 위치를 찾지 못한 장소 ${noCoord}곳은 지도에 표시되지 않습니다. 장소 수정에서 주소를 보완해 주세요.</p>` : '');
+}
+function bindNearList() {
+  $app.querySelectorAll('.near-list [data-place]').forEach((el) => { el.onclick = () => openPlace(el.dataset.place); });
+}
+
+function circleBounds(pos, rM) {
+  const dLat = rM / 111320;
+  const dLng = rM / (111320 * Math.cos((pos.lat * Math.PI) / 180));
+  return [{ lat: pos.lat - dLat, lng: pos.lng - dLng }, { lat: pos.lat + dLat, lng: pos.lng + dLng }];
+}
+function refreshPlaceMap(fit) {
+  if (!mapCtl) return;
+  const { near } = nearItems();
+  mapCtl.setMarkers(near.map(({ p }) => ({ id: p.id, lat: p.lat, lng: p.lng, label: p.name, color: STATUS_COLOR[p.status] || '#868E96' })), openPlace);
+  if (S.myPos) {
+    mapCtl.setMe(S.myPos.lat, S.myPos.lng);
+    mapCtl.setCircle(S.myPos.lat, S.myPos.lng, S.radiusKm * 1000);
+    if (fit) mapCtl.fit(circleBounds(S.myPos, S.radiusKm * 1000));
+  } else if (fit && near.length) mapCtl.fit(near.map(({ p }) => p));
+}
+function destroyPlaceMap() {
+  mapInitToken++;
+  if (mapCtl) { try { mapCtl.destroy(); } catch {} mapCtl = null; }
+}
+async function initPlaceMap() {
+  const token = ++mapInitToken;
+  const el = document.getElementById('placeMap');
+  if (!el) return;
+  const start = S.myPos || DEFAULT_CENTER;
+  try {
+    const ctl = await createMap(el, { lat: start.lat, lng: start.lng, zoom: 13 });
+    if (token !== mapInitToken) { ctl.destroy(); return; }
+    mapCtl = ctl;
+    refreshPlaceMap(true);
+  } catch (e) {
+    el.innerHTML = `<p class="map-err">${esc(e.message || '지도를 불러오지 못했습니다.')}</p>`;
+  }
+  locateMe(true);
+}
+async function locateMe(fit) {
+  try {
+    S.myPos = await getPosition();
+    if (S.tab !== 'places' || S.placeView !== 'map') return;
+    refreshPlaceMap(fit);
+    const listEl = $app.querySelector('.near-list');
+    if (listEl) { listEl.innerHTML = nearListHtml(); bindNearList(); }
+  } catch (e) { toast(e.message); }
+}
+
+function bindPlaces() {
+  const q = (sel, fn) => $app.querySelectorAll(sel).forEach((el) => { el.onclick = () => fn(el); });
+  q('[data-pv]', (el) => { S.placeView = el.dataset.pv; render(); });
+  q('[data-st]', (el) => { S.placeStatus = el.dataset.st; if (S.placeView === 'map') { destroyPlaceMap(); } render(); });
+  q('[data-r1]', (el) => { S.placeR1 = el.dataset.r1; render(); });
+  q('[data-act=addplace]', () => openPlaceEditor(null));
+  q('.album [data-place]', (el) => openPlace(el.dataset.place));
+  if (S.placeView === 'map') {
+    q('[data-r]', (el) => {
+      S.radiusKm = Number(el.dataset.r);
+      $app.querySelectorAll('[data-r]').forEach((b) => b.classList.toggle('on', b === el));
+      refreshPlaceMap(true);
+      const listEl = $app.querySelector('.near-list');
+      listEl.innerHTML = nearListHtml(); bindNearList();
+    });
+    q('[data-act=locate]', () => locateMe(true));
+    bindNearList();
+    initPlaceMap();
+  }
+}
+
+function openPlace(id) {
+  const draw = (root) => {
+    const p = S.places.find((x) => x.id === id);
+    if (!p) { closeSheet(); return; }
+    const dist = S.myPos && p.lat != null ? fmtDist(distanceM(S.myPos, p)) : '';
+    root.querySelector('.place-detail').innerHTML = `
+      <div class="sheet-head"><button class="link" data-x="close">닫기</button><h3>장소</h3><button class="link strong" data-x="edit">수정</button></div>
+      ${(p.photos || []).length ? `<div class="pd-photos">${p.photos.map((ph, i) => `<img src="${esc(ph.thumb)}" data-i="${i}" alt="">`).join('')}</div>` : ''}
+      <div class="pl-title"><h2>${esc(p.name)}</h2><span class="pstatus ${p.status}">${STATUS[p.status]}</span></div>
+      <div class="pl-sub">${esc([p.category, regionLabel(p)].filter(Boolean).join(' · '))}${dist ? ` · 내 위치에서 ${dist}` : ''}</div>
+      ${p.status === 'visited' ? `<div class="pl-sub">${stars(p.rating)} ${p.visitedDate ? `${esc(p.visitedDate.replace(/-/g, '.'))} 방문` : ''}</div>` : ''}
+      ${p.address ? `<div class="pl-addr"><span>${esc(p.address)}</span><button class="link" data-x="copy">복사</button></div>` : ''}
+      ${p.memo ? `<div class="pl-memo">${linkify(p.memo)}</div>` : ''}
+      <div class="pl-actions">
+        ${p.lat != null ? '<button class="btn primary" data-x="nav">길안내 시작</button>' : ''}
+        <a class="btn" href="${esc(p.url && /^https:\/\//.test(p.url) ? p.url : naverSearchUrl(p))}" target="_blank" rel="noopener noreferrer">네이버 지도</a>
+        <button class="btn" data-x="event">일정 만들기</button>
+        <button class="btn" data-x="status">${p.status === 'visited' ? '가고 싶은 곳으로' : '다녀왔어요'}</button>
+      </div>
+      <p class="muted small">${esc(nameOf(p.createdBy))}님이 ${relTime(p.createdAtMs)} 저장</p>
+      <button class="btn danger wide" data-x="del">장소 삭제</button>`;
+    const on = (x, fn) => { const el = root.querySelector(`[data-x=${x}]`); if (el) el.onclick = fn; };
+    on('close', () => closeSheet());
+    on('edit', () => { closeSheet(); setTimeout(() => openPlaceEditor(p), 260); });
+    on('copy', () => navigator.clipboard.writeText(p.address).then(() => toast('주소를 복사했습니다')));
+    on('nav', () => { closeSheet(); setTimeout(() => openNav(p), 260); });
+    on('event', () => {
+      closeSheet();
+      setTimeout(() => openEditor(null, S.sel || localToday(), { title: p.name, owner: 'both', memo: [p.address, p.url || naverSearchUrl(p)].filter(Boolean).join('\n') }), 260);
+    });
+    on('status', () => {
+      if (p.status === 'visited') {
+        store.patchDoc(S.couple.id, `places/${p.id}`, { status: 'want', updatedBy: me(), updatedAtMs: Date.now(), lastAction: 'update' });
+      } else { closeSheet(); setTimeout(() => openPlaceEditor(p, { status: 'visited', visitedDate: localToday() }), 260); }
+    });
+    on('del', () => {
+      if (!confirm(`'${p.name}'을(를) 앨범에서 삭제할까요?`)) return;
+      for (const ph of p.photos || []) store.deletePhoto(S.couple.id, ph.id);
+      store.delDoc(S.couple.id, `places/${p.id}`);
+      closeSheet();
+      toast('삭제했습니다');
+    });
+    root.querySelectorAll('.pd-photos img').forEach((im) => { im.onclick = () => viewPhoto(p.photos[Number(im.dataset.i)]); });
+  };
+  openSheet('<div class="place-detail"></div>', (root) => { draw(root); sheetRefresh = () => draw(root); }, 'tall');
+}
+
+function openPlaceEditor(place, preset) {
+  const isNew = !place;
+  const d = { name: '', url: '', address: '', category: '맛집', status: 'want', rating: 0, visitedDate: '', memo: '', photos: [], ...(place || {}), ...(preset || {}) };
+  const photos = [...(d.photos || [])];
+  const removed = [];
+  let manualPos = null;
+  openSheet(`
+  <form class="editor" id="plForm" autocomplete="off">
+    <div class="sheet-head">
+      <button type="button" class="link" data-x="cancel">취소</button>
+      <h3>${isNew ? '장소 저장' : '장소 수정'}</h3>
+      <button type="submit" class="link strong">저장</button>
+    </div>
+    ${isNew ? `<div class="paste-box">
+      <textarea name="paste" rows="2" placeholder="네이버 지도 '공유' 내용을 붙여 넣으세요 (장소명·주소·링크 자동 입력)"></textarea>
+      <button type="button" class="btn small" data-x="parse">가져오기</button>
+    </div>` : ''}
+    <input class="title-input" name="name" placeholder="장소 이름" value="${esc(d.name)}" maxlength="60" required>
+    <label class="field row between"><span>주소</span><input name="address" value="${esc(d.address)}" placeholder="예: 서울 성동구 서울숲2길 32"></label>
+    <label class="field row between"><span>네이버 링크</span><input name="url" value="${esc(d.url)}" placeholder="https://naver.me/…" inputmode="url"></label>
+    <div class="field"><span>분류</span><div class="chips-row tight">${CATS.map((c) => `<label class="fchip-r"><input type="radio" name="category" value="${c}" ${d.category === c ? 'checked' : ''}><span>${c}</span></label>`).join('')}</div></div>
+    <div class="seg" role="radiogroup" style="margin-top:12px">
+      ${Object.entries(STATUS).map(([v, l]) => `<label style="--c:${STATUS_COLOR[v]}"><input type="radio" name="status" value="${v}" ${d.status === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}
+    </div>
+    <div class="visited-only">
+      <div class="field row between"><span>별점</span><span class="star-pick">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-star="${n}">★</button>`).join('')}</span></div>
+      <label class="field row between"><span>방문일</span><input type="date" name="visitedDate" value="${esc(d.visitedDate || '')}"></label>
+    </div>
+    <textarea name="memo" rows="3" placeholder="메모 (추천 메뉴, 예약 팁 등)" maxlength="1000">${esc(d.memo || '')}</textarea>
+    <div class="photos"></div>
+    <input type="file" accept="image/*" multiple hidden name="file">
+    <div class="field row between"><span class="muted small pos-txt">${d.lat != null ? '지도 위치 확인됨' : '저장할 때 주소로 위치를 찾습니다'}</span><button type="button" class="btn small" data-x="here">지금 여기로 지정</button></div>
+  </form>`, (root) => {
+    const f = root.querySelector('#plForm');
+    let rating = d.rating || 0;
+    const drawStars = () => root.querySelectorAll('[data-star]').forEach((b) => b.classList.toggle('on', Number(b.dataset.star) <= rating));
+    root.querySelectorAll('[data-star]').forEach((b) => { b.onclick = () => { rating = Number(b.dataset.star) === rating ? 0 : Number(b.dataset.star); drawStars(); }; });
+    drawStars();
+    const syncStatus = () => {
+      const v = f.status.value === 'visited';
+      root.querySelector('.visited-only').hidden = !v;
+      if (v && !f.visitedDate.value) f.visitedDate.value = localToday();
+    };
+    f.querySelectorAll('[name=status]').forEach((r) => { r.onchange = syncStatus; });
+    syncStatus();
+    photoPicker(root, photos, removed, f.file);
+    const fill = (x) => {
+      if (x.name) f.name.value = x.name;
+      if (x.address) f.address.value = x.address;
+      if (x.url) f.url.value = x.url;
+      if (!x.name && !x.address && !x.url) toast('장소 정보를 찾지 못했어요. 직접 입력해 주세요.');
+    };
+    const parseBtn = root.querySelector('[data-x=parse]');
+    if (parseBtn) parseBtn.onclick = () => fill(parseShared(f.paste.value));
+    if (preset && (preset.name || preset.address || preset.url) && isNew) toast('네이버 지도에서 받은 정보를 채웠어요. 확인 후 저장해 주세요.', 3500);
+    root.querySelector('[data-x=cancel]').onclick = () => closeSheet();
+    root.querySelector('[data-x=here]').onclick = async () => {
+      try { manualPos = await getPosition(); root.querySelector('.pos-txt').textContent = '현재 위치로 지정됨'; } catch (e) { toast(e.message); }
+    };
+
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const name = f.name.value.trim();
+      if (!name) return toast('장소 이름을 입력해 주세요');
+      let url = f.url.value.trim();
+      if (url && !/^https:\/\//.test(url)) { url = ''; toast('링크는 https:// 로 시작해야 해서 제외했습니다'); }
+      const address = f.address.value.trim();
+      const btn = f.querySelector('[type=submit]');
+      btn.disabled = true;
+      let loc = { lat: d.lat ?? null, lng: d.lng ?? null, ...parseRegion(address) };
+      if (manualPos) loc = { ...loc, lat: manualPos.lat, lng: manualPos.lng };
+      else if (address !== (place ? place.address : '') || d.lat == null) {
+        toast('주소로 위치를 확인하는 중…');
+        const g = await Promise.race([geocode({ address, name }).catch(() => null), new Promise((r) => setTimeout(() => r(null), 9000))]);
+        if (g) loc = { lat: g.lat, lng: g.lng, r1: g.r1 || loc.r1, r2: g.r2 || loc.r2 };
+        else { loc = { ...loc, lat: null, lng: null }; toast('주소로 위치를 찾지 못했어요. 목록에는 저장되고 지도에는 표시되지 않습니다.', 3500); }
+      }
+      let saved;
+      try { saved = savePhotos(photos, removed); } catch (er) { btn.disabled = false; return toast(er.message || '사진을 저장하지 못했습니다.'); }
+      const visited = f.status.value === 'visited';
+      const now = Date.now();
+      const data = {
+        name, url, address, category: f.category.value || '기타', status: f.status.value,
+        rating: visited ? rating : 0, visitedDate: visited ? f.visitedDate.value : '',
+        memo: f.memo.value.trim(), photos: saved,
+        lat: loc.lat, lng: loc.lng, r1: loc.r1 || '', r2: loc.r2 || '',
+        createdBy: (place && place.createdBy) || me(), createdAtMs: (place && place.createdAtMs) || now,
+        updatedBy: me(), updatedAtMs: now, lastAction: isNew ? 'create' : (visited && place && place.status !== 'visited' ? 'visited' : 'update'),
+        notifyPending: true,
+      };
+      if (!isNew) data.id = place.id;
+      store.putDoc(S.couple.id, 'places', data);
+      closeSheet();
+      toast(isNew ? `'${name}'을(를) ${regionLabel(loc)}에 저장했습니다` : '수정했습니다');
+    };
+    if (isNew && !preset) setTimeout(() => f.paste && f.paste.focus(), 250);
+  }, 'tall');
+}
+
+// ---------- 길안내: 내 위치를 지도 중앙에 고정 ----------
+let navState = null;
+function openNav(place) {
+  const ov = document.createElement('div');
+  ov.className = 'navview';
+  ov.innerHTML = `
+    <div id="navMap" class="nav-map"></div>
+    <div class="nav-top">
+      <button class="nav-x" aria-label="닫기">×</button>
+      <div class="nav-dest"><b>${esc(place.name)}</b><span class="muted small">${esc(regionLabel(place))}</span></div>
+    </div>
+    <div class="nav-bottom">
+      <div class="nav-dist"><span class="muted small">남은 거리(직선)</span><b data-d>위치 확인 중…</b></div>
+      <div class="nav-arrive" hidden>도착했어요! <button class="btn small primary" data-x="visited">다녀온 곳으로 기록</button></div>
+      <div class="nav-modes">
+        <span class="muted small">네이버 지도 길찾기</span>
+        <div class="row gap">
+          <button class="btn small" data-mode="walk">도보</button>
+          <button class="btn small" data-mode="public">대중교통</button>
+          <button class="btn small" data-mode="car">자동차</button>
+        </div>
+      </div>
+      <p class="hint">화면이 켜져 있는 동안 내 위치를 지도 중앙에 맞춰 따라갑니다.</p>
+    </div>`;
+  document.body.appendChild(ov);
+  history.pushState({ nav: 1 }, '');
+  const st = { ov, watch: null, wake: null, ctl: null, first: true, closed: false };
+  navState = st;
+
+  const requestWake = async () => { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') st.wake = await navigator.wakeLock.request('screen'); } catch {} };
+  const onVis = () => { if (document.visibilityState === 'visible' && !st.closed) requestWake(); };
+  document.addEventListener('visibilitychange', onVis);
+  requestWake();
+
+  st.close = (fromPop) => {
+    if (st.closed) return;
+    st.closed = true;
+    if (st.watch != null) navigator.geolocation.clearWatch(st.watch);
+    if (st.wake) st.wake.release().catch(() => {});
+    document.removeEventListener('visibilitychange', onVis);
+    if (st.ctl) st.ctl.destroy();
+    ov.remove();
+    navState = null;
+    if (!fromPop) history.back();
+  };
+  ov.querySelector('.nav-x').onclick = () => st.close();
+  ov.querySelectorAll('[data-mode]').forEach((b) => {
+    b.onclick = () => {
+      location.href = naverRouteUrl(place, b.dataset.mode);
+      // 네이버 지도 앱이 없으면 웹 지도로 이동
+      setTimeout(() => { if (document.visibilityState === 'visible') window.open(place.url || naverSearchUrl(place), '_blank'); }, 1600);
+    };
+  });
+  ov.querySelector('[data-x=visited]').onclick = () => { st.close(); setTimeout(() => openPlaceEditor(place, { status: 'visited', visitedDate: localToday() }), 300); };
+
+  createMap(ov.querySelector('#navMap'), { lat: place.lat, lng: place.lng, zoom: 16 }).then((ctl) => {
+    if (st.closed) { ctl.destroy(); return; }
+    st.ctl = ctl;
+    ctl.setMarkers([{ id: place.id, lat: place.lat, lng: place.lng, label: place.name, color: STATUS_COLOR[place.status] || '#191b1f' }]);
+    if (!navigator.geolocation) { ov.querySelector('[data-d]').textContent = '위치 기능을 쓸 수 없는 기기입니다'; return; }
+    st.watch = navigator.geolocation.watchPosition((pos) => {
+      const meP = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      S.myPos = meP;
+      ctl.setMe(meP.lat, meP.lng);
+      ctl.setLine(meP, place);
+      if (st.first) { ctl.setView(meP.lat, meP.lng, 16); st.first = false; } else ctl.panTo(meP.lat, meP.lng); // 항상 내 위치를 중앙에
+      const dm = distanceM(meP, place);
+      ov.querySelector('[data-d]').textContent = fmtDist(dm);
+      ov.querySelector('.nav-arrive').hidden = !(dm <= 60 && place.status !== 'visited');
+    }, (e) => {
+      ov.querySelector('[data-d]').textContent = e.code === 1 ? '위치 권한을 허용해 주세요' : '위치를 확인하지 못했습니다';
+    }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+  }).catch((e) => { ov.querySelector('#navMap').innerHTML = `<p class="map-err">${esc(e.message || '지도를 불러오지 못했습니다.')}</p>`; });
+}
+window.addEventListener('popstate', () => { if (navState) navState.close(true); });
