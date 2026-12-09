@@ -239,7 +239,8 @@ function renderLogin() {
     <div class="brand"><span class="brand-mark">${ICON.cal}</span></div>
     <h1>${esc(APP_NAME)}</h1>
     <p class="muted">일정과 메모를 함께 관리하세요</p>
-    <button class="btn primary wide" data-act="google">Google 계정으로 시작하기</button>
+    ${self.__inApp ? `<div class="inapp-box"><b>${self.__inApp === 'kakao' ? '카카오톡' : '앱'} 안의 창에서는 구글 로그인이 되지 않습니다.</b><span>아래 버튼으로 크롬에서 열어 주세요.</span><button class="btn primary wide" data-act="ext">크롬으로 열기</button><button class="link" data-act="copyurl">주소 복사</button></div>` : ''}
+    <button class="btn ${self.__inApp ? '' : 'primary'} wide" data-act="google">Google 계정으로 시작하기</button>
     <details class="email-login">
       <summary>이메일로 로그인</summary>
       <form id="emailForm">
@@ -253,6 +254,11 @@ function renderLogin() {
     </details>
   </div>`;
   $app.querySelector('[data-act=google]').onclick = () => store.signInGoogle().catch((e) => toast(authError(e)));
+  const ext = $app.querySelector('[data-act=ext]');
+  if (ext) {
+    ext.onclick = () => self.__openExternal();
+    $app.querySelector('[data-act=copyurl]').onclick = () => navigator.clipboard.writeText(location.href).then(() => toast('주소를 복사했습니다. 크롬 주소창에 붙여 넣어 주세요.'), () => toast(location.href, 6000));
+  }
   const f = $app.querySelector('#emailForm');
   f.onsubmit = (e) => {
     e.preventDefault();
