@@ -5,7 +5,9 @@ import { HOLIDAYS } from './holidays.js';
 import { MAP_PROVIDER, parseRegion, regionLabel, REGION_ORDER, distanceM, fmtDist, parseShared, naverSearchUrl, kakaoMapRouteUrl, startKakaoNavi, geocode, createMap, getPosition } from './geo.js';
 
 const CFG = self.APP_CONFIG || {};
-const APP_NAME = CFG.appName || '달력';
+const APP_NAME = CFG.appName || '날잡고';
+// 상단 이름·D-day 표시 여부 (기기별, 기본 숨김)
+const showNames = () => localStorage.getItem('cc-show-names') === '1';
 const store = CFG.firebase && CFG.firebase.apiKey ? createFirebaseStore(CFG) : createDemoStore();
 const $app = document.getElementById('app');
 const $sheetRoot = document.getElementById('sheet-root');
@@ -231,7 +233,7 @@ function renderLogin() {
   <div class="login">
     <div class="brand"><span class="brand-mark">${ICON.cal}</span></div>
     <h1>${esc(APP_NAME)}</h1>
-    <p class="muted">두 사람의 일정을 실시간으로 함께 관리하세요</p>
+    <p class="muted">일정과 메모를 함께 관리하세요</p>
     <button class="btn primary wide" data-act="google">Google 계정으로 시작하기</button>
     <details class="email-login">
       <summary>이메일로 로그인</summary>
@@ -340,8 +342,9 @@ function headerHtml() {
   return `
   <header class="top">
     <button class="couple" data-act="anniv">
-      <span class="names">${esc(nameOf(me()))} · ${esc(pName || '?')}</span>
-      ${dd && dd > 0 ? `<span class="dday">D+${dd}</span>` : ''}
+      ${showNames()
+        ? `<span class="names">${esc(nameOf(me()))} · ${esc(pName || '?')}</span>${dd && dd > 0 ? `<span class="dday">D+${dd}</span>` : ''}`
+        : `<span class="names">${esc(APP_NAME)}</span>`}
     </button>
     <div class="top-actions">
       ${store.mode === 'demo' ? '<span class="pill">데모</span>' : ''}
@@ -751,6 +754,8 @@ function openSettings() {
       <h4>알림·설치</h4>
       <div class="field row between"><span>푸시 알림</span><button class="btn small" data-x="push">${typeof Notification !== 'undefined' && Notification.permission === 'granted' ? '알림 켜짐 · 다시 등록' : '알림 켜기'}</button></div>
       ${deferredInstall ? '<div class="field row between"><span>홈 화면에 설치</span><button class="btn small primary" data-x="install">설치</button></div>' : ''}
+      <h4>화면</h4>
+      <div class="field row between"><span>상단에 이름·D-day 표시<br><span class="muted small">끄면 앱 이름만 보입니다 (이 기기에만 적용)</span></span><label class="switch"><input type="checkbox" name="showNames" ${showNames() ? 'checked' : ''}><span></span></label></div>
       <h4>앱 정보</h4>
       <div class="field row between"><span>버전 ${esc(APP_VERSION)}<br><span class="muted small">${esc(APP_BUILT)} 업데이트</span></span><button class="btn small" data-x="update">업데이트 확인</button></div>
       <h4>계정</h4>
@@ -783,6 +788,8 @@ function openSettings() {
     });
     on('install', async () => { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; closeSheet(); });
     on('update', () => checkUpdate(true));
+    const sn = root.querySelector('[name=showNames]');
+    sn.onchange = () => { localStorage.setItem('cc-show-names', sn.checked ? '1' : '0'); render(); };
     on('switch', () => store.switchUser());
     on('logout', () => { if (confirm(store.mode === 'demo' ? '데모 데이터를 초기화할까요?' : '로그아웃할까요?')) { closeSheet(); store.signOut(); } });
   });

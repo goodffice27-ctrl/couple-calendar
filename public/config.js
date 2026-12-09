@@ -1,5 +1,5 @@
 self.APP_CONFIG = {
-  appName: '달력',
+  appName: '날잡고',
   firebase: {
     apiKey: 'AIzaSyCOrTFfnxx9-ZMnUAr8tdtvk10pYvFcel0',
     authDomain: 'couple-calendar-e09f1.firebaseapp.com',
