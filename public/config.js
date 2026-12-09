@@ -2,7 +2,7 @@
 // 비워 두면 '데모 모드'(이 기기에서만 동작하는 미리보기)로 실행됩니다.
 // 이 값들은 공개되어도 안전한 식별값이며, 실제 보안은 firestore.rules가 담당합니다.
 self.APP_CONFIG = {
-  appName: '우리 달력',
+  appName: '달력',
   firebase: null,
   // firebase: {
   //   apiKey: '',

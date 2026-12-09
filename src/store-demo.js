@@ -180,7 +180,7 @@ export function createDemoStore() {
     async enablePush() {
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') throw new Error('알림 권한이 꺼져 있습니다.');
-      new Notification('우리 달력', { body: '알림이 이렇게 표시됩니다. (데모)' });
+      new Notification('달력', { body: '알림이 이렇게 표시됩니다. (데모)' });
       return 'demo';
     },
     async refreshPush() { return null; },

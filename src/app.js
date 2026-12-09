@@ -5,7 +5,7 @@ import { HOLIDAYS } from './holidays.js';
 import { MAP_PROVIDER, parseRegion, regionLabel, REGION_ORDER, distanceM, fmtDist, parseShared, naverSearchUrl, kakaoMapRouteUrl, startKakaoNavi, geocode, createMap, getPosition } from './geo.js';
 
 const CFG = self.APP_CONFIG || {};
-const APP_NAME = CFG.appName || '우리 달력';
+const APP_NAME = CFG.appName || '달력';
 const store = CFG.firebase && CFG.firebase.apiKey ? createFirebaseStore(CFG) : createDemoStore();
 const $app = document.getElementById('app');
 const $sheetRoot = document.getElementById('sheet-root');

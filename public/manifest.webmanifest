@@ -1,6 +1,6 @@
 {
-  "name": "우리 달력",
-  "short_name": "우리 달력",
+  "name": "달력",
+  "short_name": "달력",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
