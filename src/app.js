@@ -309,7 +309,7 @@ function headerHtml() {
   return `
   <header class="top">
     <button class="couple" data-act="anniv">
-      <span class="names">${esc(nameOf(me()))} <span class="heart">${ICON.heart}</span> ${esc(pName || '?')}</span>
+      <span class="names">${esc(nameOf(me()))} · ${esc(pName || '?')}</span>
       ${dd && dd > 0 ? `<span class="dday">D+${dd}</span>` : ''}
     </button>
     <div class="top-actions">
@@ -403,7 +403,7 @@ function renderAgenda(itemsMap) {
   const ms = milestonesOn(n, S.couple);
   const tags = [
     ...(hol ? [`<span class="tag tag-hol">${esc(hol)}</span>`] : []),
-    ...ms.map((m) => `<span class="tag tag-m">${ICON.heart} ${esc(m.label)}</span>`),
+    ...ms.map((m) => `<span class="tag tag-m">${esc(m.label)}</span>`),
   ].join('');
   const cards = list.map(({ ev, start }) => {
     const c = colorOf(ev.owner);
@@ -644,7 +644,7 @@ function openInvite() {
   const exp = c.inviteExpiresAtMs || 0;
   const valid = code && (!exp || exp > Date.now());
   const expTxt = exp ? `${fmtDate(new Date(exp).toISOString().slice(0, 10), false)}까지 유효` : '';
-  const msg = `${APP_NAME}에 초대합니다 ♥\n앱 주소: ${location.origin}${location.pathname}\n초대 코드: ${code}`;
+  const msg = `${APP_NAME}에 초대합니다\n앱 주소: ${location.origin}${location.pathname}\n초대 코드: ${code}`;
   openSheet(`
     <div class="sheet-body center-text">
       <h3>상대를 초대해 주세요</h3>
@@ -687,7 +687,7 @@ function openAnniv() {
   openSheet(`
     <div class="sheet-body">
       <div class="anniv-hero">
-        <div class="muted">${esc(nameOf(me()))} ${ICON.heart} ${esc(partnerUid() ? nameOf(partnerUid()) : '?')}</div>
+        <div class="muted">${esc(nameOf(me()))} · ${esc(partnerUid() ? nameOf(partnerUid()) : '?')}</div>
         <div class="anniv-big">${dd && dd > 0 ? `${dd.toLocaleString()}일째` : '—'}</div>
         <div class="muted small">${esc(startTxt)}</div>
       </div>

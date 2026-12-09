@@ -131,7 +131,7 @@ for (const c of couples.docs) {
   if (kstHour >= 9 && couple.lastDailyNotice !== today) {
     const t = toNum(today);
     for (const m of milestonesOn(t, couple)) {
-      await send(members, m.kind === 'bday' ? `오늘은 ${m.label}이에요 🎂` : `오늘은 ${m.label}이에요 ♥`, '함께 축하해 주세요');
+      await send(members, m.kind === 'bday' ? `오늘은 ${m.label}이에요 🎂` : `오늘은 ${m.label}이에요`, '함께 축하해 주세요');
     }
     for (const m of milestonesOn(t + 7, couple)) {
       await send(members, `${m.label}까지 일주일 남았어요`, `${fmtDay(toStr(t + 7))} · 미리 준비해 보세요`);
