@@ -62,6 +62,7 @@ function tint(hex, a) {
 let toastTimer;
 function toast(msg, ms = 2600) {
   const t = document.getElementById('toast');
+  t.onclick = null; t.classList.remove('tap');
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toastTimer);
@@ -98,6 +99,36 @@ const colorOf = (owner) => {
   return c[owner] || (owner === me() ? '#4C6EF5' : '#F06595');
 };
 const ownerLabel = (owner) => (owner === 'both' ? '함께' : owner === me() ? '나' : nameOf(owner));
+
+// ---------- 버전·업데이트 ----------
+const APP_VERSION = __APP_VERSION__;
+const APP_BUILT = __APP_BUILT__;
+async function latestVersion() {
+  const r = await fetch('./version.json', { cache: 'no-store' });
+  if (!r.ok) throw new Error('버전 정보를 확인하지 못했습니다.');
+  return r.json();
+}
+async function applyUpdate() {
+  const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+  if (reg) await reg.update().catch(() => {});
+  location.reload();
+}
+async function checkUpdate(manual) {
+  try {
+    const v = await latestVersion();
+    if (v.version && v.version !== APP_VERSION) {
+      if (manual) { toast(`새 버전(${v.version})으로 업데이트합니다`); setTimeout(applyUpdate, 700); return; }
+      const t = document.getElementById('toast');
+      toast(`새 버전(${v.version})이 있어요 · 눌러서 업데이트`, 8000);
+      t.classList.add('tap');
+      t.onclick = () => { t.onclick = null; applyUpdate(); };
+    } else if (manual) toast(`최신 버전입니다 (${APP_VERSION})`);
+  } catch (e) { if (manual) toast(navigator.onLine ? e.message : '인터넷 연결을 확인해 주세요.'); }
+}
+let lastUpdateCheck = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && Date.now() - lastUpdateCheck > 10 * 60000) { lastUpdateCheck = Date.now(); checkUpdate(false); }
+});
 
 // ---------- 시작 ----------
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -720,6 +751,8 @@ function openSettings() {
       <h4>알림·설치</h4>
       <div class="field row between"><span>푸시 알림</span><button class="btn small" data-x="push">${typeof Notification !== 'undefined' && Notification.permission === 'granted' ? '알림 켜짐 · 다시 등록' : '알림 켜기'}</button></div>
       ${deferredInstall ? '<div class="field row between"><span>홈 화면에 설치</span><button class="btn small primary" data-x="install">설치</button></div>' : ''}
+      <h4>앱 정보</h4>
+      <div class="field row between"><span>버전 ${esc(APP_VERSION)}<br><span class="muted small">${esc(APP_BUILT)} 업데이트</span></span><button class="btn small" data-x="update">업데이트 확인</button></div>
       <h4>계정</h4>
       ${store.mode === 'demo'
         ? '<div class="field row between"><span>데모 시점 전환</span><button class="btn small" data-x="switch">상대 시점으로 보기</button></div><div class="field row between"><span>데모 초기화</span><button class="btn small" data-x="logout">초기화</button></div>'
@@ -749,6 +782,7 @@ function openSettings() {
       b.disabled = false;
     });
     on('install', async () => { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; closeSheet(); });
+    on('update', () => checkUpdate(true));
     on('switch', () => store.switchUser());
     on('logout', () => { if (confirm(store.mode === 'demo' ? '데모 데이터를 초기화할까요?' : '로그아웃할까요?')) { closeSheet(); store.signOut(); } });
   });

@@ -4,3 +4,4 @@ public/sw.js
 *.json.key
 service-account*.json
 public/vendor/
+public/version.json
