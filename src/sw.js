@@ -5,7 +5,7 @@ import { getMessaging } from 'firebase/messaging/sw';
 importScripts('./config.js');
 
 const CACHE = 'cc-__BUILD__';
-const ASSETS = ['./', './index.html', './app.js', './styles.css', './vendor/leaflet.css', './config.js', './manifest.webmanifest', './icons/icon-192-v2.png', './icons/icon-512-v2.png'];
+const ASSETS = ['./', './index.html', './app.js', './styles.css', './vendor/leaflet.css', './config.js', './manifest.webmanifest', './icons/icon-192-v3.png', './icons/icon-512-v3.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
