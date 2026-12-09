@@ -255,16 +255,16 @@ textarea { border: 0; background: var(--soft); border-radius: 12px; padding: 12p
 .region { padding: 8px 16px 4px; }
 .region h2 { font-size: 15px; font-weight: 800; margin: 10px 0 10px; }
 .region h2 span { color: var(--sub); font-weight: 600; font-size: 13px; margin-left: 2px; }
-.album { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.album { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; }
 .pcard { display: flex; flex-direction: column; gap: 3px; text-align: left; min-width: 0; }
-.pcover { position: relative; aspect-ratio: 4/3; border-radius: 12px; overflow: hidden; background: linear-gradient(135deg, rgba(76,110,245,.08), rgba(76,110,245,.02)); background-color: var(--soft); display: flex; align-items: center; justify-content: center; }
+.pcover { position: relative; aspect-ratio: 1/1; border-radius: 10px; overflow: hidden; background: linear-gradient(135deg, rgba(76,110,245,.08), rgba(76,110,245,.02)); background-color: var(--soft); display: flex; align-items: center; justify-content: center; }
 .pcover img { width: 100%; height: 100%; object-fit: cover; }
 .pcover em { font-style: normal; color: var(--c); font-weight: 800; font-size: 15px; opacity: .55; }
 .pstatus { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 99px; color: #fff; background: #4C6EF5; }
 .pstatus.visited { background: #20C997; }
-.pcover .pstatus { position: absolute; left: 8px; top: 8px; }
-.pname { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
-.pmeta { font-size: 12px; color: var(--sub); }
+.pcover .pstatus { position: absolute; left: 5px; top: 5px; font-size: 10px; padding: 1px 6px; }
+.pname { font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
+.pmeta { font-size: 11px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .warn-t { color: #c76a00; font-style: normal; }
 .stars { color: #FAB005; font-size: 12px; letter-spacing: 1px; }
 .stars i { color: #dfe2e6; font-style: normal; }
@@ -372,3 +372,4 @@ html.app-locked, html.app-locked body { overflow: hidden; }
 .pl-info dd { margin: 0; line-height: 1.45; }
 .pl-info a { color: inherit; font-weight: 600; }
 .field > textarea[name=hours], .field > textarea[name=breakTime] { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; resize: vertical; }
+.map-hint { margin: 8px 16px 0; }

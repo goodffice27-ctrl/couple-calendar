@@ -1105,6 +1105,7 @@ function placesHtml() {
     return `${head}${statusChips}
       <div class="chips-row radius">${RADII.map((r) => `<button class="fchip ${S.radiusKm === r ? 'on' : ''}" data-r="${r}">${r}km</button>`).join('')}</div>
       <div class="map-wrap"><div id="placeMap" class="place-map"></div><button class="map-locate" data-act="locate" aria-label="내 위치">${ICON.locate}</button></div>
+      <p class="hint map-hint">지도에는 저장한 모든 장소가 표시됩니다. 핀을 누르면 카카오내비가 바로 실행됩니다.</p>
       <div class="near-list">${nearListHtml()}</div>`;
   }
 
@@ -1170,12 +1171,19 @@ function circleBounds(pos, rM) {
 function refreshPlaceMap(fit) {
   if (!mapCtl) return;
   const { near } = nearItems();
-  mapCtl.setMarkers(near.map(({ p }) => ({ id: p.id, lat: p.lat, lng: p.lng, label: p.name, color: STATUS_COLOR[p.status] || '#868E96' })), openPlace);
+  // 지도에는 다녀온 곳을 포함해 저장된 모든 장소를 핀으로 표시하고, 핀을 누르면 카카오내비를 바로 실행합니다
+  const all = S.places.filter((p) => p.lat != null && p.lng != null);
+  mapCtl.setMarkers(all.map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, label: p.name, color: STATUS_COLOR[p.status] || '#868E96' })), (id) => {
+    const p = S.places.find((x) => x.id === id);
+    if (!p) return;
+    toast(`'${p.name}' 카카오내비를 실행합니다`);
+    startKakaoNavi(p);
+  });
   if (S.myPos) {
     mapCtl.setMe(S.myPos.lat, S.myPos.lng);
     mapCtl.setCircle(S.myPos.lat, S.myPos.lng, S.radiusKm * 1000);
     if (fit) mapCtl.fit(circleBounds(S.myPos, S.radiusKm * 1000));
-  } else if (fit && near.length) mapCtl.fit(near.map(({ p }) => p));
+  } else if (fit && all.length) mapCtl.fit(all);
 }
 function destroyPlaceMap() {
   mapInitToken++;
