@@ -174,6 +174,7 @@ store.onAuth((user) => {
   rootSubs.forEach((f) => f && f()); rootSubs = [];
   coupleSubs.forEach((f) => f && f()); coupleSubs = [];
   Object.assign(S, { user, profile: null, couple: null, events: [], eventsLoaded: false });
+  Object.assign(synced, { events: false, posts: false, places: false }); newsShown = false; quietUntil = Date.now() + 4000;
   if (!user) return renderLogin();
   renderLoading();
   let curCid = null;
@@ -185,6 +186,53 @@ store.onAuth((user) => {
   store.refreshPush(user.uid, (n) => toast(`${n.title || ''} ${n.body || ''}`.trim(), 4000)).catch(() => {});
 });
 
+// ---------- 앱에 들어올 때 한 번: 그동안의 새 소식 요약 ----------
+const synced = { events: false, posts: false, places: false };
+let newsShown = false;
+let quietUntil = 0;
+const openKey = () => `cc-open-seen-${me()}`;
+function markOpenSeen() { if (S.user) localStorage.setItem(openKey(), String(Date.now())); }
+// 앱을 열면 쌓인 알림을 지워 홈 화면 아이콘의 숫자도 함께 사라지게 한다.
+function clearBadge() {
+  try {
+    if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
+    if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistration().then((r) => r && r.getNotifications && r.getNotifications().then((ns) => ns.forEach((n) => n.close()))).catch(() => {});
+  } catch (e) { /* 지원하지 않는 기기 */ }
+}
+function maybeShowNews() {
+  if (newsShown || !S.user || !synced.events || !synced.posts || !synced.places) return;
+  newsShown = true;
+  clearBadge();
+  const raw = localStorage.getItem(openKey());
+  markOpenSeen();
+  if (raw === null) return; // 처음 사용: 기준 시각만 저장
+  const seen = Number(raw);
+  const fresh = (l) => l.filter((d) => d.updatedBy && d.updatedBy !== me() && (d.updatedAtMs || 0) > seen);
+  const n = (list, f) => list.filter(f).length;
+  const cnt = (k) => (k > 1 ? ` ${k}건이` : '이');
+  const ev = fresh(S.events), po = fresh(S.posts), pl = fresh(S.places);
+  const lines = [];
+  let k;
+  if ((k = n(ev, (d) => d.lastAction === 'create'))) lines.push(['📅', `새로운 일정${cnt(k)} 등록되었습니다`]);
+  if ((k = n(ev, (d) => d.lastAction === 'update'))) lines.push(['✏️', `일정${cnt(k)} 변경되었습니다`]);
+  if ((k = n(ev, (d) => d.lastAction === 'rsvp'))) lines.push(['🙋', `일정 참여 응답${cnt(k)} 도착했습니다`]);
+  if ((k = n(po, (d) => d.lastAction === 'post'))) lines.push(['📝', `게시판에 새 글${cnt(k)} 등록되었습니다`]);
+  if ((k = n(po, (d) => d.lastAction === 'comment'))) lines.push(['💬', `게시판에 새 댓글${cnt(k)} 등록되었습니다`]);
+  if ((k = n(pl, (d) => d.lastAction === 'create'))) lines.push(['📍', `장소 앨범에 새 장소${k > 1 ? ` ${k}곳이` : '가'} 등록되었습니다`]);
+  if ((k = n(pl, (d) => d.lastAction === 'visited'))) lines.push(['✅', `다녀온 곳${k > 1 ? ` ${k}곳이` : '이'} 기록되었습니다`]);
+  if (!lines.length || document.querySelector('.news')) return;
+  const el = document.createElement('div');
+  el.className = 'news';
+  el.innerHTML = `<div class="news-card" role="dialog" aria-label="새 소식"><h3>새 소식</h3><ul>${lines.map(([i, t]) => `<li><span>${i}</span>${esc(t)}</li>`).join('')}</ul><button class="btn primary">확인</button></div>`;
+  el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('button')) el.remove(); });
+  document.body.appendChild(el);
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { markOpenSeen(); newsShown = false; return; }
+  quietUntil = Date.now() + 4000; // 다시 들어온 직후에는 개별 안내 대신 요약 창 하나만
+  setTimeout(maybeShowNews, 2500);
+});
+
 function subscribeCouple(cid) {
   coupleSubs.forEach((f) => f && f());
   coupleSubs = [
@@ -193,9 +241,10 @@ function subscribeCouple(cid) {
       S.events = evs;
       S.eventsLoaded = true;
       S.offline = !!meta.fromCache;
+      if (!meta.fromCache) { synced.events = true; setTimeout(maybeShowNews, 0); }
       for (const ch of meta.changes || []) {
         const ev = ch.ev;
-        if (ev.updatedBy && ev.updatedBy !== me() && ch.type !== 'removed') {
+        if (ev.updatedBy && ev.updatedBy !== me() && ch.type !== 'removed' && Date.now() > quietUntil) {
           const r = (ev.rsvp || {})[ev.updatedBy];
           if (ev.lastAction === 'rsvp') { if (r) toast(`${nameOf(ev.updatedBy)}님이 '${ev.title}' 일정에 ${r.s === 'yes' ? '참여로' : '불참으로'} 응답했어요`); }
           else toast(`${nameOf(ev.updatedBy)}님이 '${ev.title}' 일정을 ${ch.type === 'added' ? '추가' : '수정'}했어요`);
@@ -208,6 +257,7 @@ function subscribeCouple(cid) {
         ? `${nameOf(d.updatedBy)}님이 게시글에 댓글을 남겼어요`
         : `${nameOf(d.updatedBy)}님이 게시판에 ${isNew ? '새 글을 올렸어요' : '글을 수정했어요'}`));
       S.posts = docs;
+      if (!meta.fromCache) { synced.posts = true; setTimeout(maybeShowNews, 0); }
       if (S.tab === 'board') markSeen('board');
       render();
       if (sheetRefresh) sheetRefresh();
@@ -215,6 +265,7 @@ function subscribeCouple(cid) {
     store.watchCol(cid, 'places', (docs, meta = {}) => {
       notifyChanges(S.places, meta.changes, (d, isNew) => `${nameOf(d.updatedBy)}님이 장소 '${d.name}'을(를) ${isNew ? '저장했어요' : '수정했어요'}`);
       S.places = docs;
+      if (!meta.fromCache) { synced.places = true; setTimeout(maybeShowNews, 0); }
       if (S.tab === 'places') markSeen('places');
       render();
       if (sheetRefresh) sheetRefresh();
@@ -227,7 +278,7 @@ function notifyChanges(prevList, changes, msg) {
   const prev = new Map(prevList.map((d) => [d.id, d]));
   for (const ch of changes || []) {
     const d = ch.ev;
-    if (ch.type === 'removed' || !d.updatedBy || d.updatedBy === me()) continue;
+    if (ch.type === 'removed' || !d.updatedBy || d.updatedBy === me() || Date.now() < quietUntil) continue;
     const p = prev.get(d.id);
     if (ch.type === 'added' || !p || p.updatedAtMs !== d.updatedAtMs) toast(msg(d, ch.type === 'added' || !p));
   }

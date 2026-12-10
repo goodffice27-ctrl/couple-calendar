@@ -26,7 +26,8 @@ async function tokensOf(uid) {
 // 잠금화면에 내용이 드러나지 않도록 알림 문구는 일반적인 표현만 사용 (자세한 내용은 앱에서 확인)
 const APP_TITLE = process.env.APP_NAME || '날잡고';
 
-async function send(uids, title, body) {
+// key: 알림마다 다른 값이면 알림이 겹쳐지지 않고 따로 쌓여, 홈 화면 아이콘의 숫자가 건수만큼 올라간다.
+async function send(uids, title, body, key) {
   const pairs = [];
   for (const uid of uids) for (const t of await tokensOf(uid)) pairs.push({ uid, t });
   console.log(`→ [${uids.length}명/${pairs.length}기기] ${title} | ${body}`);
@@ -37,7 +38,7 @@ async function send(uids, title, body) {
       notification: {
         title, body,
         ...(APP_URL ? { icon: `${APP_URL}icons/icon-192-v3.png`, badge: `${APP_URL}icons/icon-192-v3.png` } : {}),
-        tag: `${title}-${body}`.slice(0, 60),
+        tag: String(key || `${now}-${Math.random()}`).slice(0, 60),
       },
       ...(APP_URL ? { fcmOptions: { link: APP_URL } } : {}),
     },
@@ -74,7 +75,7 @@ for (const c of couples.docs) {
       const lead = ev.allDay
         ? (Number(ev.remind) === 1440 ? '내일' : '오늘')
         : ({ 0: '지금', 10: '10분 후', 30: '30분 후', 60: '1시간 후', 1440: '내일' }[ev.remind] || '');
-      await send(members, APP_TITLE, `${lead ? `${lead} ` : ''}예정된 일정이 있습니다`);
+      await send(members, APP_TITLE, `${lead ? `${lead} ` : ''}예정된 일정이 있습니다`, `r-${d.id}-${at}`);
     }
     const next = nextReminderAt(ev, now);
     if (!DRY) await d.ref.update({ nextReminderAt: next ?? null });
@@ -87,7 +88,7 @@ for (const c of couples.docs) {
     const others = members.filter((u) => u !== ev.updatedBy);
     if (others.length && now - (ev.updatedAtMs || 0) <= CHANGE_MAX_AGE_MS) {
       const verb = ev.lastAction === 'create' ? '추가' : '수정';
-      await send(others, APP_TITLE, ev.lastAction === 'rsvp' ? '일정에 참여 여부가 등록되었습니다' : verb === '추가' ? '새 일정이 등록되었습니다' : '일정이 변경되었습니다');
+      await send(others, APP_TITLE, ev.lastAction === 'rsvp' ? '일정에 참여 여부가 등록되었습니다' : verb === '추가' ? '새로운 일정이 등록되었습니다' : '일정이 변경되었습니다', `e-${d.id}-${ev.updatedAtMs}`);
     }
     if (!DRY) await d.ref.update({ notifyPending: false });
   }
@@ -98,8 +99,8 @@ for (const c of couples.docs) {
     const p = d.data();
     const others = members.filter((u) => u !== p.updatedBy);
     if (others.length && now - (p.updatedAtMs || 0) <= CHANGE_MAX_AGE_MS) {
-      if (p.lastAction === 'comment') await send(others, APP_TITLE, '새 댓글이 등록되었습니다');
-      else if (p.lastAction === 'post') await send(others, APP_TITLE, '새 글이 등록되었습니다');
+      if (p.lastAction === 'comment') await send(others, APP_TITLE, '게시판에 새 댓글이 등록되었습니다', `c-${d.id}-${p.updatedAtMs}`);
+      else if (p.lastAction === 'post') await send(others, APP_TITLE, '게시판에 새 글이 등록되었습니다', `p-${d.id}`);
     }
     if (!DRY) await d.ref.update({ notifyPending: false });
   }
@@ -110,8 +111,8 @@ for (const c of couples.docs) {
     const p = d.data();
     const others = members.filter((u) => u !== p.updatedBy);
     if (others.length && now - (p.updatedAtMs || 0) <= CHANGE_MAX_AGE_MS) {
-      if (p.lastAction === 'create') await send(others, APP_TITLE, '새 항목이 저장되었습니다');
-      else if (p.lastAction === 'visited') await send(others, APP_TITLE, '기록이 업데이트되었습니다');
+      if (p.lastAction === 'create') await send(others, APP_TITLE, '장소 앨범에 새 장소가 등록되었습니다', `l-${d.id}`);
+      else if (p.lastAction === 'visited') await send(others, APP_TITLE, '장소 앨범에 다녀온 곳이 기록되었습니다', `v-${d.id}`);
     }
     if (!DRY) await d.ref.update({ notifyPending: false });
   }

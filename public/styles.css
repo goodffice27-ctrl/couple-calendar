@@ -471,3 +471,12 @@ html,body{background:#fff}
 @keyframes updPop{0%{transform:scale(.98)}60%{transform:scale(1.01)}100%{transform:none}}
 .state{align-items:flex-start}.state i{margin-top:5px}
 .field.row .btn{flex:none;white-space:nowrap}.field.row>span{min-width:0}
+
+/* 새 소식 요약 창 */
+.news{position:fixed;inset:0;z-index:300;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:24px;animation:updIn .2s ease}
+.news-card{width:100%;max-width:340px;background:#fff;border-radius:20px;padding:22px 20px 18px;animation:updPop .3s ease}
+.news-card h3{margin:0 0 12px;font-size:20px;font-weight:800;color:#183A71}
+.news-card ul{list-style:none;margin:0 0 16px;padding:0}
+.news-card li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:#F4F7FE;font-size:16px;font-weight:600;line-height:1.4}
+.news-card li + li{margin-top:8px}
+.news-card .btn{width:100%}
