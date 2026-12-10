@@ -469,3 +469,4 @@ html,body{background:#fff}
 @keyframes updShine{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 @keyframes updIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 @keyframes updPop{0%{transform:scale(.98)}60%{transform:scale(1.01)}100%{transform:none}}
+.state{align-items:flex-start}.state i{margin-top:5px}

@@ -891,11 +891,13 @@ function openSettings() {
     on('invite', () => { closeSheet(); setTimeout(openInvite, 260); });
     on('push', async (e) => {
       const b = e.currentTarget; b.disabled = true; b.textContent = '등록 중…';
-      try { await store.enablePush(uid); toast('알림이 켜졌습니다'); } catch (er) { toast(er.message || '알림을 켜지 못했습니다.'); }
+      let fail = '';
+      try { await store.enablePush(uid); toast('알림이 켜졌습니다 · 기기 등록 완료'); } catch (er) { fail = er.message || '알림을 켜지 못했습니다.'; toast(fail, 6000); }
       b.disabled = false;
       const on = pushPerm() === 'granted';
       b.textContent = on ? '다시 등록' : '알림 켜기'; b.classList.toggle('primary', !on);
-      const st = root.querySelector('#pushState'); if (st) st.innerHTML = pushStateHtml();
+      const st = root.querySelector('#pushState');
+      if (st) st.innerHTML = fail ? `<span class="state bad"><i></i>${esc(fail)}</span>` : pushStateHtml();
     });
     on('install', async () => { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; closeSheet(); });
     on('update', (e) => runUpdate(e.currentTarget, root.querySelector('#updBox')));
