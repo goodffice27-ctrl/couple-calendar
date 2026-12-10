@@ -43,7 +43,9 @@ async function send(uids, title, body) {
     },
   });
   // 만료된 기기 토큰 정리
-  const dead = ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token', 'messaging/invalid-argument'];
+  const dead = ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token'];
+  res.responses.forEach((r) => { if (!r.success) console.log('발송 실패:', r.error?.code || r.error?.message); });
+  console.log(`발송: ${res.successCount}건 성공, ${res.failureCount}건 실패`);
   await Promise.all(res.responses.map((r, i) => {
     if (r.success || !dead.includes(r.error?.code)) return null;
     const { uid, t } = pairs[i];
