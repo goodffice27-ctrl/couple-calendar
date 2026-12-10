@@ -170,18 +170,23 @@ export function createFirebaseStore(cfg) {
     async pushSupported() {
       return !!cfg.vapidKey && (await isSupported().catch(() => false));
     },
-    async enablePush(uid) {
+    async enablePush(uid, onStep = () => {}) {
       // 단계마다 제한 시간을 두어, 멈춘 지점을 화면에 알려 준다.
       const within = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
       if (!cfg.vapidKey) throw new Error('알림 키(VAPID)가 아직 설정되지 않았습니다.');
-      if (!(await isSupported())) throw new Error('이 브라우저는 푸시 알림을 지원하지 않습니다.');
+      onStep('지원 확인 중…');
+      if (!(await within(isSupported(), 8000, '[0단계] 이 브라우저의 알림 지원 여부를 확인하지 못했습니다. 크롬으로 열어 주세요.'))) throw new Error('이 브라우저는 푸시 알림을 지원하지 않습니다.');
+      onStep('1/4 허용 확인…');
       const perm = await within(Notification.requestPermission(), 30000, '[1단계] 알림 허용 창이 뜨지 않았습니다. 휴대폰 설정에서 이 앱(또는 크롬)의 알림을 허용해 주세요.');
       if (perm !== 'granted') throw new Error('알림 권한이 꺼져 있습니다. 휴대폰 설정에서 허용해 주세요.');
+      onStep('2/4 앱 준비…');
       navigator.serviceWorker.register('./sw.js').catch(() => {});
       const reg = await within(navigator.serviceWorker.ready, 15000, '[2단계] 앱 준비가 끝나지 않았습니다. 앱을 완전히 닫았다가 다시 열어 주세요.');
       const messaging = getMessaging(app);
+      onStep('3/4 기기 등록…');
       const token = await within(getToken(messaging, { vapidKey: cfg.vapidKey, serviceWorkerRegistration: reg }), 25000, '[3단계] 알림 서버 응답이 없습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.');
       if (!token) throw new Error('[3단계] 기기 등록 값을 받지 못했습니다. 다시 눌러 주세요.');
+      onStep('4/4 저장…');
       await within(setDoc(doc(db, 'users', uid), { fcmTokens: arrayUnion(token) }, { merge: true }), 15000, '[4단계] 등록 정보를 저장하지 못했습니다. 인터넷 연결을 확인해 주세요.');
       return token;
     },
