@@ -643,6 +643,7 @@ function openSheet(html, mount, cls = '') {
   if (typeof c === 'function') sheetCleanup = c;
 }
 function closeSheet(fromPop) {
+  if (activeRec) { try { activeRec.stop(); } catch (e) { /* 이미 끝남 */ } }
   if (!sheetOpen) return;
   sheetOpen = false;
   runSheetCleanup();
@@ -1115,6 +1116,64 @@ function savePhotos(photos, removed) {
   return out;
 }
 
+// ---------- 글쓰기 도구: 말로 입력(음성 인식) · 인공지능 글 다듬기 ----------
+const MIC_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><path d="M12 18v4"/></svg>';
+let activeRec = null;
+function bindMic(btn, input) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { btn.onclick = () => toast('이 브라우저는 말로 입력을 지원하지 않습니다. 크롬에서 사용해 주세요.'); return; }
+  btn.onclick = () => {
+    if (activeRec) { activeRec.stop(); return; }
+    const rec = new SR();
+    rec.lang = 'ko-KR'; rec.interimResults = true; rec.continuous = true;
+    const base = input.value ? input.value.replace(/\s+$/, '') + ' ' : '';
+    let finalText = '';
+    rec.onresult = (e) => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const t = e.results[i][0].transcript;
+        if (e.results[i].isFinal) finalText += t; else interim += t;
+      }
+      input.value = (base + finalText + interim).slice(0, input.maxLength > 0 ? input.maxLength : 3000);
+      input.scrollTop = input.scrollHeight;
+    };
+    rec.onerror = (e) => {
+      toast(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? '마이크 사용을 허용해 주세요.' : e.error === 'no-speech' ? '소리가 들리지 않았습니다.' : '말로 입력을 사용할 수 없습니다.');
+    };
+    rec.onend = () => { activeRec = null; btn.classList.remove('rec'); const sp = btn.querySelector('span'); if (sp) sp.textContent = '말로 입력'; };
+    try { rec.start(); } catch (er) { return toast('말로 입력을 시작하지 못했습니다.'); }
+    activeRec = rec; btn.classList.add('rec');
+    const sp = btn.querySelector('span'); if (sp) sp.textContent = '듣는 중 · 눌러서 끝내기';
+    try { if (navigator.vibrate) navigator.vibrate(12); } catch (er) { /* 진동 미지원 */ }
+  };
+}
+function bindWriteTools(root, input) {
+  bindMic(root.querySelector('[data-x=mic]'), input);
+  const undo = root.querySelector('[data-x=undo]');
+  let before = null;
+  undo.onclick = () => { if (before !== null) { input.value = before; before = null; undo.hidden = true; toast('원래 글로 되돌렸습니다'); } };
+  root.querySelectorAll('[data-ai]').forEach((b) => {
+    b.onclick = async () => {
+      const text = input.value.trim();
+      if (!text) return toast('먼저 글을 입력해 주세요');
+      if (!CFG.placeApi) return toast('글 다듬기 서버가 설정되지 않았습니다.');
+      if (text.length > 2000) return toast('2,000자 이하의 글만 다듬을 수 있습니다.');
+      const all = root.querySelectorAll('[data-ai]');
+      const label = b.textContent;
+      all.forEach((x) => { x.disabled = true; }); b.classList.add('busy'); b.textContent = '다듬는 중…';
+      try {
+        const r = await fetch(new URL('ai', CFG.placeApi), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: b.dataset.ai, text }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.text) throw new Error(j.error || '글 다듬기에 실패했습니다.');
+        before = input.value; input.value = j.text; undo.hidden = false;
+        input.classList.remove('flash'); void input.offsetWidth; input.classList.add('flash');
+        toast('글을 다듬었습니다 · 마음에 안 들면 되돌리기');
+      } catch (er) { toast(navigator.onLine ? (er.message || '글 다듬기에 실패했습니다.') : '인터넷 연결을 확인해 주세요.'); }
+      all.forEach((x) => { x.disabled = false; }); b.classList.remove('busy'); b.textContent = label;
+    };
+  });
+}
+
 function openPostEditor(post) {
   const isNew = !post;
   const photos = [...((post && post.photos) || [])];
@@ -1127,11 +1186,21 @@ function openPostEditor(post) {
       <button type="submit" class="link strong">${isNew ? '올리기' : '저장'}</button>
     </div>
     <textarea name="body" rows="7" placeholder="무엇이든 남겨 보세요" maxlength="3000" class="post-input">${esc(post ? post.body : '')}</textarea>
+    <div class="wtools">
+      <button type="button" class="wbtn mic" data-x="mic">${MIC_SVG}<span>말로 입력</span></button>
+      <button type="button" class="wbtn" data-ai="fix">✨ 맞춤법</button>
+      <button type="button" class="wbtn" data-ai="smooth">✨ 자연스럽게</button>
+      <button type="button" class="wbtn" data-ai="short">✨ 짧게</button>
+      <button type="button" class="wbtn" data-ai="warm">✨ 다정하게</button>
+      <button type="button" class="wbtn undo" data-x="undo" hidden>↩ 되돌리기</button>
+    </div>
+    <p class="hint wtools-hint">✨ 버튼은 글을 인공지능 서버로 보내 다듬습니다. 마음에 안 들면 "되돌리기"를 누르세요.</p>
     <div class="photos"></div>
     <input type="file" accept="image/*" multiple hidden name="file">
     <div class="field row between"><span>상단에 고정</span><label class="switch"><input type="checkbox" name="pinned" ${post && post.pinned ? 'checked' : ''}><span></span></label></div>
   </form>`, (root) => {
     const f = root.querySelector('#postForm');
+    bindWriteTools(root, f.body);
     photoPicker(root, photos, removed, f.file);
     root.querySelector('[data-x=cancel]').onclick = () => closeSheet();
     f.onsubmit = (e) => {
@@ -1176,6 +1245,7 @@ function openPost(id) {
     <div class="comments"></div>
     <form class="comment-bar" autocomplete="off">
       <input name="c" placeholder="댓글 달기" maxlength="500">
+      <button type="button" class="cmic" data-x="cmic" aria-label="말로 입력">${MIC_SVG}</button>
       <button aria-label="보내기">${ICON.send}</button>
     </form>
   </div>`, (root) => {
@@ -1232,6 +1302,7 @@ function openPost(id) {
     root.querySelector('[data-x=close]').onclick = () => closeSheet();
     root.querySelector('[data-x=menu]').onclick = () => { const m = root.querySelector('.menu'); m.hidden = !m.hidden; };
     const form = root.querySelector('.comment-bar');
+    bindMic(form.querySelector('[data-x=cmic]'), form.c);
     form.onsubmit = (e) => {
       e.preventDefault();
       const body = form.c.value.trim();
