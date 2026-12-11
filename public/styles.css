@@ -480,3 +480,25 @@ html,body{background:#fff}
 .news-card li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:#F4F7FE;font-size:16px;font-weight:600;line-height:1.4}
 .news-card li + li{margin-top:8px}
 .news-card .btn{width:100%}
+
+/* 일정 시간: 시작·종료 상자 + 큰 휠 */
+.tbox-row{display:flex;gap:10px;margin:10px 0 12px}
+.tbox{flex:1;min-width:0;border-radius:15px;background:#F8F8F8;padding:12px 12px 10px;border:2px solid transparent;cursor:pointer}
+.tbox.on{background:#F0F7FF;border-color:#3655BB}
+.tbox small{display:block;font-size:13px;font-weight:600;color:#6b7280}
+.tbox input[type=date]{width:100%;border:0;background:transparent;padding:4px 0;font:inherit;font-size:15px;color:#374151;min-height:30px}
+.tbox b{display:block;font-size:24px;font-weight:800;line-height:1.2;white-space:nowrap}
+.tbox.on b{color:#3655BB}
+.tbox b[hidden]{display:none}
+.wheel{position:relative;display:flex;height:250px;background:#F8F8F8;border-radius:20px;overflow:hidden}
+.wheel[hidden]{display:none}
+.wheel-band{position:absolute;left:10px;right:10px;top:100px;height:50px;border-radius:12px;background:#fff;border:2px solid #3655BB;pointer-events:none}
+.wheel::before,.wheel::after{content:'';position:absolute;left:0;right:0;height:70px;z-index:2;pointer-events:none}
+.wheel::before{top:0;background:linear-gradient(#F8F8F8,rgba(248,248,248,0))}
+.wheel::after{bottom:0;background:linear-gradient(rgba(248,248,248,0),#F8F8F8)}
+.wcol{flex:1;height:100%;overflow-y:auto;scroll-snap-type:y mandatory;padding:100px 0;position:relative;z-index:1;scrollbar-width:none;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+.wcol::-webkit-scrollbar{display:none}
+.wcol span{display:block;height:50px;line-height:50px;text-align:center;font-size:22px;font-weight:600;color:#A9B0BC;scroll-snap-align:center;scroll-snap-stop:normal;transition:color .12s,font-size .12s;user-select:none}
+.wcol span.s{color:#183A71;font-size:28px;font-weight:800}
+.wheel-sum{margin:12px 0 6px;border-radius:15px;background:#F0F7FF;padding:12px;font-size:17px;font-weight:800;color:#183A71;text-align:center}
+.wheel-sum[hidden]{display:none}

@@ -695,10 +695,14 @@ function openEditor(ev, date, preset) {
       ${owners.map(([v, l]) => `<label style="--c:${colorOf(v === 'partner' ? '' : v)}"><input type="radio" name="owner" value="${esc(v)}" ${d.owner === v ? 'checked' : ''} ${v === 'partner' ? 'disabled' : ''}><span>${esc(l)}</span></label>`).join('')}
     </div>
     <div class="field row between"><span>종일</span><label class="switch"><input type="checkbox" name="allDay" ${d.allDay ? 'checked' : ''}><span></span></label></div>
-    <div class="field row between"><span>시작 날짜</span><input type="date" name="date" value="${esc(d.date)}" required></div>
-    <div class="field row between t-row"><span>시작 시간</span><input type="time" name="time" value="${esc(d.time || '12:00')}"></div>
-    <div class="field row between"><span>종료 날짜</span><input type="date" name="endDate" value="${esc(d.endDate || d.date)}"></div>
-    <div class="field row between t-row"><span>종료 시간</span><input type="time" name="endTime" value="${esc(d.endTime || '13:00')}"></div>
+    <div class="tbox-row">
+      <div class="tbox on" data-t="time"><small>시작</small><input type="date" name="date" value="${esc(d.date)}" required><b class="t-row"></b></div>
+      <div class="tbox" data-t="endTime"><small>종료</small><input type="date" name="endDate" value="${esc(d.endDate || d.date)}"><b class="t-row"></b></div>
+    </div>
+    <input type="hidden" name="time" value="${esc(d.time || '12:00')}">
+    <input type="hidden" name="endTime" value="${esc(d.endTime || '13:00')}">
+    <div class="wheel t-row" aria-label="시간 선택"><div class="wheel-band"></div><div class="wcol" data-k="ap"></div><div class="wcol" data-k="h"></div><div class="wcol" data-k="m"></div></div>
+    <p class="wheel-sum t-row"></p>
     ${!isNew && responderOf(d) ? `<div class="field row between"><span>${esc(nameOf(responderOf(d)))}님 응답</span><span class="muted">${(() => { const r = responseOf(d); return r ? (r.s === 'yes' ? '참여 ✓' : '불참 ✕') : '아직 없음'; })()}</span></div>` : ''}
     <div class="field row between"><span>반복</span><select name="repeat">${Object.entries(REPEAT).map(([v, l]) => `<option value="${v}" ${d.repeat === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="field row between"><span>알림</span><select name="remind"></select></div>
@@ -722,14 +726,72 @@ function openEditor(ev, date, preset) {
     f.remind.value = remindStr;
     syncAllDay();
     f.date.onchange = () => { if (!f.endDate.value || f.endDate.value < f.date.value) f.endDate.value = f.date.value; };
-    // 시작 시간을 바꾸면 같은 날 일정은 종료 시간을 1시간 뒤로 맞춤
-    f.time.onchange = () => {
-      if (!f.time.value || f.endDate.value !== f.date.value) return;
-      if (!f.endTime.value || f.endTime.value <= f.time.value) {
-        const [h, m] = f.time.value.split(':').map(Number);
-        f.endTime.value = h >= 23 ? '23:59' : `${pad(h + 1)}:${pad(m)}`;
-      }
+    // ----- 시간 휠: 상자 폭 전체를 쓰는 오전/오후·시·분 3열, 값이 바뀔 때마다 짧은 진동 -----
+    const IT = 50;
+    const mins = (v) => { const [h, m] = v.split(':').map(Number); return h * 60 + m; };
+    const toV = (t) => `${pad(Math.floor(t / 60))}:${pad(t % 60)}`;
+    const fmt12 = (v) => { const [h, m] = v.split(':').map(Number); return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${pad(m)}`; };
+    const HOURS = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    const col = {}; root.querySelectorAll('.wcol').forEach((c) => { col[c.dataset.k] = c; });
+    let active = 'time';
+    let minList = [];
+    const buzz = () => { try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) { /* 진동 미지원 */ } };
+    const mark = (c, i) => { c._i = i; [...c.children].forEach((x, k) => x.classList.toggle('s', k === i)); };
+    const fill = (c, items, i) => {
+      c.innerHTML = items.map((t) => `<span>${t}</span>`).join('');
+      mark(c, i); c.scrollTop = i * IT;
     };
+    const drawBoxes = () => {
+      root.querySelectorAll('.tbox').forEach((bx) => {
+        bx.classList.toggle('on', bx.dataset.t === active && !f.allDay.checked);
+        bx.querySelector('b').textContent = fmt12(f[bx.dataset.t].value);
+      });
+      const multi = f.endDate.value && f.endDate.value !== f.date.value;
+      root.querySelector('.wheel-sum').textContent = `${fmt12(f.time.value)} ~ ${multi ? '다음 날짜 ' : ''}${fmt12(f.endTime.value)}`;
+    };
+    const setWheel = () => {
+      const [h, m] = f[active].value.split(':').map(Number);
+      minList = [...new Set([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, m])].sort((x, y) => x - y);
+      fill(col.ap, ['오전', '오후'], h < 12 ? 0 : 1);
+      fill(col.h, HOURS, h % 12);
+      fill(col.m, minList.map(pad), minList.indexOf(m));
+      drawBoxes();
+    };
+    const commit = () => {
+      const prev = f[active].value;
+      const v = `${pad(col.ap._i * 12 + col.h._i)}:${pad(minList[col.m._i])}`;
+      if (v === prev) return;
+      f[active].value = v;
+      // 시작을 바꾸면 같은 날 일정은 종료도 같은 간격으로 따라 움직임
+      if (active === 'time' && f.endDate.value === f.date.value) {
+        let dur = mins(f.endTime.value) - mins(prev);
+        if (dur <= 0) dur = 60;
+        f.endTime.value = toV(Math.min(mins(v) + dur, 23 * 60 + 55));
+      }
+      drawBoxes();
+    };
+    Object.values(col).forEach((c) => {
+      c.addEventListener('scroll', () => {
+        const i = Math.max(0, Math.min(c.children.length - 1, Math.round(c.scrollTop / IT)));
+        if (i === c._i) return;
+        mark(c, i); buzz(); commit();
+      }, { passive: true });
+      c.addEventListener('click', (e) => {
+        const sp = e.target.closest('span'); if (!sp) return;
+        c.scrollTo({ top: [...c.children].indexOf(sp) * IT, behavior: 'smooth' });
+      });
+    });
+    root.querySelectorAll('.tbox').forEach((bx) => {
+      bx.addEventListener('click', (e) => {
+        if (e.target.tagName === 'INPUT' || f.allDay.checked || active === bx.dataset.t) return;
+        active = bx.dataset.t; buzz(); setWheel();
+      });
+    });
+    f.endDate.onchange = drawBoxes;
+    f.date.addEventListener('change', drawBoxes);
+    const syncAllDay0 = f.allDay.onchange;
+    f.allDay.onchange = () => { syncAllDay0(); requestAnimationFrame(setWheel); };
+    requestAnimationFrame(setWheel);
 
     const $ph = root.querySelector('.photos');
     const drawPhotos = () => {
