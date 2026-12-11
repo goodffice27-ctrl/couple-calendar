@@ -682,3 +682,5 @@ body::after{content:'';position:fixed;z-index:-2;width:420px;height:420px;left:1
 .post-input.flash{animation:aiFlash .9s ease}
 @keyframes recPulse{0%,100%{box-shadow:0 0 0 0 rgba(229,72,77,.45)}50%{box-shadow:0 0 0 10px rgba(229,72,77,0)}}
 @keyframes aiFlash{0%{box-shadow:0 0 0 3px rgba(0,159,115,.55);background:#ECFAF5}100%{box-shadow:0 0 0 0 rgba(0,159,115,0)}}
+
+.wcount{color:#3655BB;font-weight:800;white-space:nowrap}.wcount.over{color:#D93025}

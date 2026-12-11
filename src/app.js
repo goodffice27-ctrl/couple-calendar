@@ -1149,6 +1149,10 @@ function bindMic(btn, input) {
 }
 function bindWriteTools(root, input) {
   bindMic(root.querySelector('[data-x=mic]'), input);
+  const wc = root.querySelector('.wcount');
+  const count = () => { const n = input.value.trim().length; wc.textContent = `${n.toLocaleString()} / 2,000자`; wc.classList.toggle('over', n > 2000); };
+  input.addEventListener('input', count); count();
+  const tick = setInterval(() => { if (document.contains(wc)) count(); else clearInterval(tick); }, 800); // 말로 입력·다듬기로 바뀐 글자 수도 반영
   const undo = root.querySelector('[data-x=undo]');
   let before = null;
   undo.onclick = () => { if (before !== null) { input.value = before; before = null; undo.hidden = true; toast('원래 글로 되돌렸습니다'); } };
@@ -1194,7 +1198,7 @@ function openPostEditor(post) {
       <button type="button" class="wbtn" data-ai="warm">✨ 다정하게</button>
       <button type="button" class="wbtn undo" data-x="undo" hidden>↩ 되돌리기</button>
     </div>
-    <p class="hint wtools-hint">✨ 버튼은 글을 인공지능 서버로 보내 다듬습니다. 마음에 안 들면 "되돌리기"를 누르세요.</p>
+    <p class="hint wtools-hint">✨ 다듬기는 한 번에 2,000자까지입니다. <b class="wcount">0 / 2,000자</b><br>글을 인공지능 서버로 보내 다듬으며, 마음에 안 들면 "되돌리기"를 누르세요.</p>
     <div class="photos"></div>
     <input type="file" accept="image/*" multiple hidden name="file">
     <div class="field row between"><span>상단에 고정</span><label class="switch"><input type="checkbox" name="pinned" ${post && post.pinned ? 'checked' : ''}><span></span></label></div>
