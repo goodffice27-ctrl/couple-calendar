@@ -684,3 +684,36 @@ body::after{content:'';position:fixed;z-index:-2;width:420px;height:420px;left:1
 @keyframes aiFlash{0%{box-shadow:0 0 0 3px rgba(0,159,115,.55);background:#ECFAF5}100%{box-shadow:0 0 0 0 rgba(0,159,115,0)}}
 
 .wcount{color:#3655BB;font-weight:800;white-space:nowrap}.wcount.over{color:#D93025}
+
+/* 생리 주기 표시 */
+.cell .cy{display:block;align-self:center;width:16px;height:5px;border-radius:9px;margin:1px 0 2px;background:#F0508A;flex:none}
+.cell .cy.pred{background:transparent;border:1.5px solid #F0508A}
+.cell.cy-fertile .cy{width:6px;height:6px;border:0;background:#7C5CFF;opacity:.55}
+.cell.cy-ovul .cy{width:9px;height:9px;border:0;background:linear-gradient(135deg,#7C5CFF,#2A5EF0);box-shadow:0 0 0 3px rgba(124,92,255,.2)}
+.cell.cy-period{background:linear-gradient(180deg,rgba(240,80,138,.09),rgba(240,80,138,.02))}
+.tag-cy{background:rgba(240,80,138,.12);color:#C2255C;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700}
+.tag-cy.cy-fertile,.tag-cy.cy-ovul{background:rgba(124,92,255,.12);color:#5B3FD6}
+.cy.lg{display:inline-block;vertical-align:middle;width:16px;height:6px;border-radius:9px;background:#F0508A;margin:0 2px 2px 8px}
+.cy.lg.pred{background:transparent;border:1.5px solid #F0508A}
+.cy.lg.fert{width:7px;height:7px;background:#7C5CFF;opacity:.55}
+.cy.lg.ovul{width:10px;height:10px;background:linear-gradient(135deg,#7C5CFF,#2A5EF0)}
+.cy-hint{line-height:1.8}
+#cyNext{font-weight:800;color:#C2255C;font-size:14px}
+.stepper{display:inline-flex;align-items:center;gap:4px;background:rgba(54,85,187,.07);border-radius:14px;padding:4px}
+.stepper button{width:44px;height:40px;border-radius:11px;background:#fff;font-size:22px;font-weight:700;color:#3655BB;box-shadow:0 3px 8px rgba(54,85,187,.12)}
+.stepper button:active{transform:scale(.93)}
+.stepper b{min-width:34px;text-align:right;font-size:19px;font-weight:800;color:#183A71}
+.stepper i{font-style:normal;color:#6b7280;margin-right:6px;font-size:14px}
+.row.gap{display:inline-flex;align-items:center;gap:8px}
+/* 가임기 = 흐린 하트, 배란 예정일 = 진한 하트 (칸 바탕에 작게) */
+.cell.cy-fertile .cy,.cell.cy-ovul .cy{position:absolute;top:5px;right:5px;width:auto;height:auto;margin:0;background:none;border:0;box-shadow:none;opacity:1;font-style:normal;line-height:1;pointer-events:none}
+.cell.cy-fertile .cy::before,.cell.cy-ovul .cy::before,.cy.lg.fert::before,.cy.lg.ovul::before{content:'♥';font-family:Arial,sans-serif}
+.cell.cy-fertile .cy::before{font-size:11px;color:#F0508A;opacity:.32}
+.cell.cy-ovul .cy::before{font-size:13px;color:#E0245E;opacity:1;text-shadow:0 2px 6px rgba(224,36,94,.45)}
+.cell.cy-fertile{background:linear-gradient(180deg,rgba(240,80,138,.05),transparent)}
+.cell.cy-ovul{background:linear-gradient(180deg,rgba(224,36,94,.11),transparent)}
+.cy.lg.fert,.cy.lg.ovul{width:auto;height:auto;background:none;opacity:1;font-style:normal;margin:0 2px 0 8px}
+.cy.lg.fert::before{color:#F0508A;opacity:.38;font-size:13px}
+.cy.lg.ovul::before{color:#E0245E;font-size:14px}
+.tag-cy.cy-fertile,.tag-cy.cy-ovul{background:rgba(240,80,138,.12);color:#C2255C}
+.tag-cy.cy-fertile::before{content:'♡ '}.tag-cy.cy-ovul::before{content:'♥ '}

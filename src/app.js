@@ -1,6 +1,6 @@
 import { createFirebaseStore } from './store-firebase.js';
 import { createDemoStore } from './store-demo.js';
-import { toNum, toStr, occurrencesBetween, spanDays, nextReminderAt, milestonesOn, daysTogether } from './recur.js';
+import { toNum, toStr, occurrencesBetween, spanDays, nextReminderAt, milestonesOn, daysTogether, kstTodayStr } from './recur.js';
 import { HOLIDAYS } from './holidays.js';
 import { initLock, lockSettingsHtml, bindLockSettings, resetLock } from './lock.js';
 import { MAP_PROVIDER, parseRegion, regionLabel, REGION_ORDER, distanceM, fmtDist, parseShared, naverSearchUrl, kakaoMapRouteUrl, startKakaoNavi, geocode, reverseGeocode, createMap, getPosition } from './geo.js';
@@ -520,6 +520,8 @@ function calHtml() {
     const ms = milestonesOn(n, S.couple);
     const list = items.get(n) || [];
     const cls = ['cell'];
+    const cy = cycleOn(n);
+    if (cy) cls.push(`cy-${cy.kind}`);
     if (Number(ds.slice(5, 7)) !== S.m + 1) cls.push('out');
     if (ds === today) cls.push('today');
     if (ds === S.sel) cls.push('sel');
@@ -534,7 +536,7 @@ function calHtml() {
     }
     const max = 3;
     const shown = chips.slice(0, max).join('') + (chips.length > max ? `<span class="more">+${chips.length - max}</span>` : '');
-    cells += `<button class="${cls.join(' ')}" data-day="${ds}"><span class="num">${Number(ds.slice(8))}</span>${hol ? `<span class="hol">${esc(hol)}</span>` : ''}<span class="chips">${shown}</span></button>`;
+    cells += `<button class="${cls.join(' ')}" data-day="${ds}"><span class="num">${Number(ds.slice(8))}</span>${cy ? `<i class="cy${cy.predicted ? ' pred' : ''}" aria-label="${esc(cy.label)}"></i>` : ''}${hol ? `<span class="hol">${esc(hol)}</span>` : ''}<span class="chips">${shown}</span></button>`;
   }
 
 
@@ -583,8 +585,39 @@ function renderAgenda(itemsMap) {
       </span>
     </button>${rsvpHtml(ev)}</div>`;
   }).join('');
-  return `<div class="agenda-head"><h2>${fmtDate(S.sel)}</h2>${tags}</div>
+  const cyS = cycleOn(toNum(S.sel));
+  const cyTag = cyS ? `<span class="tag tag-cy cy-${cyS.kind}">${esc(cyS.label)}</span>` : '';
+  return `<div class="agenda-head"><h2>${fmtDate(S.sel)}</h2>${tags}${cyTag}</div>
     ${cards || `<p class="empty">일정이 없어요. <b>+</b> 버튼으로 추가해 보세요.</p>`}`;
+}
+
+// ---------- 생리 주기: 마지막 시작일·주기·기간으로 예정일을 계산해 달력에 표시 (참고용 예측) ----------
+function cycleCfg() {
+  const c = S.couple && S.couple.cycle;
+  if (!c || !c.last || c.show === false) return null;
+  const len = Math.min(45, Math.max(20, Number(c.len) || 28));
+  const days = Math.min(10, Math.max(2, Number(c.days) || 5));
+  return { last: toNum(c.last), len, days };
+}
+function cycleOn(n) {
+  const c = cycleCfg();
+  if (!c || n < c.last) return null;
+  const idx = Math.floor((n - c.last) / c.len);
+  if (idx > 12) return null; // 1년 정도까지만 예측
+  const k = (n - c.last) % c.len;
+  const ov = c.len - 14; // 다음 생리 예정일 14일 전을 배란 예정일로 봄
+  if (k < c.days) return { kind: 'period', predicted: idx > 0, label: `${idx > 0 ? '생리 예정' : '생리'} ${k + 1}일째` };
+  if (k === ov) return { kind: 'ovul', predicted: true, label: '배란 예정일' };
+  if (k >= ov - 5 && k <= ov + 1) return { kind: 'fertile', predicted: true, label: '가임기 예상' };
+  return null;
+}
+function cycleNextText() {
+  const c = cycleCfg();
+  if (!c) return '';
+  const t = toNum(kstTodayStr());
+  let next = c.last; while (next <= t) next += c.len;
+  const d = next - t;
+  return `다음 예정일 ${fmtDate(toStr(next))} · ${d}일 남음`;
 }
 
 function moveMonth(d) {
@@ -959,6 +992,7 @@ function openSettings() {
   const pid = partnerUid();
   const swatches = (key) => `<div class="swatches" data-key="${key}">${PALETTE.map((p) => `<button type="button" style="background:${p}" data-c="${p}" class="${colorOf(key) === p ? 'on' : ''}" aria-label="색상"></button>`).join('')}</div>`;
   const bday = (c.birthdays || {})[uid] || '';
+  const cyc = c.cycle || {};
   openSheet(`
     <div class="sheet-body settings">
       <div class="sheet-head"><span></span><h3>설정</h3><button class="link strong" data-x="close">완료</button></div>
@@ -971,6 +1005,12 @@ function openSettings() {
       ${pid ? `<div class="field"><span>${esc(nameOf(pid))} 일정 색</span>${swatches(pid)}</div>` : ''}
       <div class="field"><span>함께하는 일정 색</span>${swatches('both')}</div>
       <div class="field row between"><span>연결 상태</span>${pid ? `<span class="state on"><i></i>${esc(nameOf(pid))}님과 연결됨</span>` : `<button class="btn small" data-x="invite">초대 코드 보기 · 입력</button>`}</div>
+      <h4>생리 주기</h4>
+      <div class="field row between"><span>달력에 표시<br><span class="muted small">예정일·가임기를 날짜 아래 점으로 표시합니다</span></span><label class="switch"><input type="checkbox" name="cyShow" ${cyc.last && cyc.show !== false ? 'checked' : ''}><span></span></label></div>
+      <div class="field row between"><span>마지막 생리 시작일</span><span class="row gap"><button type="button" class="btn small" data-x="cyToday">오늘 시작</button><input type="date" name="cyLast" value="${esc(cyc.last || '')}"></span></div>
+      <div class="field row between"><span>생리 주기</span><span class="stepper" data-k="cyLen" data-min="20" data-max="45"><button type="button" data-d="-1">−</button><b>${Number(cyc.len) || 28}</b><i>일</i><button type="button" data-d="1">+</button></span></div>
+      <div class="field row between"><span>생리 기간</span><span class="stepper" data-k="cyDays" data-min="2" data-max="10"><button type="button" data-d="-1">−</button><b>${Number(cyc.days) || 5}</b><i>일</i><button type="button" data-d="1">+</button></span></div>
+      <p class="hint cy-hint"><span id="cyNext">${esc(cycleNextText())}</span><br>표시: <i class="cy lg"></i> 생리 <i class="cy lg pred"></i> 생리 예정 <i class="cy lg fert"></i> 가임기 <i class="cy lg ovul"></i> 배란 예정<br>입력값으로 계산한 참고용 예측이며 실제와 다를 수 있습니다. 연결된 두 사람 모두에게 보입니다.</p>
       <h4>알림·설치</h4>
       <div class="field row between"><span>푸시 알림<br><span id="pushState">${pushStateHtml()}</span></span><button class="btn small ${pushPerm() === 'granted' ? '' : 'primary'}" data-x="push">${pushPerm() === 'granted' ? '다시 등록' : '알림 켜기'}</button></div>
       ${deferredInstall ? '<div class="field row between"><span>홈 화면에 설치</span><button class="btn small primary" data-x="install">설치</button></div>' : ''}
@@ -991,6 +1031,35 @@ function openSettings() {
     nm.onchange = () => { const v = nm.value.trim(); if (v) store.updateCouple(cid, { [`names.${uid}`]: v }); };
     const bd = root.querySelector('[name=bday]');
     bd.onchange = () => store.updateCouple(cid, { [`birthdays.${uid}`]: bd.value ? bd.value.slice(5) : '' });
+    // 생리 주기 입력
+    const cyGet = () => ({ ...(S.couple.cycle || {}) });
+    const cySave = (patch) => {
+      const next = { len: 28, days: 5, show: true, ...cyGet(), ...patch };
+      S.couple.cycle = next;
+      store.updateCouple(cid, { cycle: next });
+      const nx = root.querySelector('#cyNext'); if (nx) nx.textContent = cycleNextText();
+      render();
+    };
+    const cyLast = root.querySelector('[name=cyLast]');
+    const cyShow = root.querySelector('[name=cyShow]');
+    cyLast.onchange = () => { cySave({ last: cyLast.value || '', show: !!cyLast.value }); cyShow.checked = !!cyLast.value; };
+    cyShow.onchange = () => {
+      if (cyShow.checked && !cyLast.value) { cyShow.checked = false; return toast('마지막 생리 시작일을 먼저 입력해 주세요'); }
+      cySave({ show: cyShow.checked });
+    };
+    root.querySelector('[data-x=cyToday]').onclick = () => { cyLast.value = kstTodayStr(); cyShow.checked = true; cySave({ last: cyLast.value, show: true }); toast('오늘을 시작일로 기록했습니다'); };
+    root.querySelectorAll('.stepper').forEach((sp) => {
+      const out = sp.querySelector('b');
+      sp.querySelectorAll('button').forEach((b) => {
+        b.onclick = () => {
+          const v = Math.min(Number(sp.dataset.max), Math.max(Number(sp.dataset.min), Number(out.textContent) + Number(b.dataset.d)));
+          if (String(v) === out.textContent) return;
+          out.textContent = v;
+          try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) { /* 진동 미지원 */ }
+          cySave({ [sp.dataset.k === 'cyLen' ? 'len' : 'days']: v });
+        };
+      });
+    });
     const st = root.querySelector('[name=start]');
     st.onchange = () => store.updateCouple(cid, { startDate: st.value || '' });
     root.querySelectorAll('.swatches').forEach((sw) => {
