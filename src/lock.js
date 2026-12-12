@@ -180,11 +180,10 @@ export function initLock(options) {
   if (lockMode() !== 'none') showLock();
   document.addEventListener('visibilitychange', () => {
     if (lockMode() === 'none' || busy) return;
-    const after = Number(read().after || 0);
-    if (document.visibilityState === 'hidden') {
-      hiddenAt = Date.now();
-      if (after === 0) showLock(); // 바로 잠금: 최근 앱 화면에도 내용이 덜 보이도록 미리 덮음
-    } else if (hiddenAt && Date.now() - hiddenAt >= after * 1000) showLock();
+    // 화면 접기·펼치기, 창 이동, 알림창 내리기 같은 짧은 가림에는 잠그지 않음 (최소 15초)
+    const after = Math.max(15, Number(read().after || 0));
+    if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+    else if (hiddenAt && Date.now() - hiddenAt >= after * 1000) showLock();
   });
 }
 
@@ -201,7 +200,7 @@ export function lockSettingsHtml() {
       <span class="state ${m === 'none' ? 'off' : 'on'}"><i></i>${m === 'bio' ? '지문 잠금 사용 중' : m === 'pin' ? '비밀번호 잠금 사용 중' : '잠금 꺼짐'}</span><br><span class="muted small">${m === 'bio' ? '지문으로 열고, 안 될 때는 비밀번호로 엽니다.' : m === 'pin' ? '앱을 열 때 숫자 4자리를 입력합니다.' : '앱을 열 때 잠금 없이 바로 열립니다.'}</span></div>
     ${m !== 'none' ? `
     <label class="field row between"><span>자동 잠금</span><select name="lockAfter">
-      ${[[0, '앱을 나가면 바로'], [60, '1분 후'], [300, '5분 후']].map(([v, t]) => `<option value="${v}" ${after === v ? 'selected' : ''}>${t}</option>`).join('')}
+      ${[[0, '앱을 나가고 15초 후'], [60, '1분 후'], [300, '5분 후']].map(([v, t]) => `<option value="${v}" ${after === v ? 'selected' : ''}>${t}</option>`).join('')}
     </select></label>
     <div class="field row between"><span>비밀번호 변경</span><button class="btn small" data-x="pinChange">변경</button></div>` : ''}`;
 }
