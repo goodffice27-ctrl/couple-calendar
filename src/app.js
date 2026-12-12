@@ -150,15 +150,29 @@ async function runUpdate(btn, box) {
   }
   btn.disabled = false; btn.textContent = '다시 확인';
 }
+// 새 버전 안내 카드: 앱 아이콘 + 버전 + 업데이트 버튼
+function showUpdateCard(version) {
+  document.querySelector('.upd-card')?.remove();
+  const el = document.createElement('div');
+  el.className = 'upd-card';
+  el.innerHTML = `
+    <span class="upd-ic"><img src="icons/icon-192-v4.png" alt=""></span>
+    <span class="upd-tx"><b>새 버전이 준비됐어요</b><small>${esc(APP_VERSION)} → <em>${esc(version)}</em></small></span>
+    <button type="button" class="upd-go">업데이트</button>
+    <button type="button" class="upd-x" aria-label="닫기">×</button>`;
+  document.body.appendChild(el);
+  const close = () => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); };
+  el.querySelector('.upd-x').onclick = close;
+  el.querySelector('.upd-go').onclick = () => { el.classList.add('busy'); el.querySelector('.upd-go').textContent = '적용 중…'; applyUpdate(); };
+  requestAnimationFrame(() => el.classList.add('show'));
+  setTimeout(close, 15000);
+}
 async function checkUpdate(manual) {
   try {
     const v = await latestVersion();
     if (v.version && v.version !== APP_VERSION) {
       if (manual) { toast(`새 버전(${v.version})으로 업데이트합니다`); setTimeout(applyUpdate, 700); return; }
-      const t = document.getElementById('toast');
-      toast(`새 버전(${v.version})이 있어요 · 눌러서 업데이트`, 8000);
-      t.classList.add('tap');
-      t.onclick = () => { t.onclick = null; applyUpdate(); };
+      showUpdateCard(v.version);
     } else if (manual) toast(`최신 버전입니다 (${APP_VERSION})`);
   } catch (e) { if (manual) toast(navigator.onLine ? e.message : '인터넷 연결을 확인해 주세요.'); }
 }
