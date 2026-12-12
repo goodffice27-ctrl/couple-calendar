@@ -851,3 +851,13 @@ html,body,#app{background:#fff!important}
 /* 상단 로고: 빙글빙글 도는 위치 핀 */
 .top .couple{display:inline-flex;align-items:center;gap:8px}
 .brand-pin{width:44px;height:44px;display:block;object-fit:contain;mix-blend-mode:multiply}
+/* 상단 로고 글자: 입체(3D) 표현 — 앞면 그라데이션 + 뒤로 쌓인 네이비 두께 + 바닥 그림자 */
+.top .couple{gap:4px}
+.brand-3d{position:relative;display:inline-block;font-size:27px;font-weight:800;letter-spacing:-.02em;line-height:1.1;padding:0 8px 6px 0;
+  background:none;animation:none;color:#1B3F8F;-webkit-text-fill-color:#1B3F8F;
+  text-shadow:.5px .5px 0 #1B3F8F,1px 1px 0 #1A3C88,1.5px 1.5px 0 #193981,2px 2px 0 #18367A,2.5px 2.5px 0 #173373,3px 3px 0 #16306C,3.5px 3.5px 0 #152D65,4px 4px 0 #142A5E,6px 8px 10px rgba(24,58,113,.38);
+  transform:perspective(300px) rotateX(8deg) rotateY(-10deg);transform-origin:left center}
+.brand-3d::before,.brand-3d::after{content:attr(data-t);position:absolute;left:0;top:0;text-shadow:none;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;pointer-events:none}
+.brand-3d::before{background-image:linear-gradient(100deg,#5B8CFF 0%,#2A5EF0 30%,#00A3C4 65%,#00C08A 100%)}
+.brand-3d::after{background-image:linear-gradient(180deg,rgba(255,255,255,.5) 0%,rgba(255,255,255,0) 50%)}
+@media (max-width:380px){.brand-3d{font-size:23px}.brand-pin{width:38px;height:38px}}
