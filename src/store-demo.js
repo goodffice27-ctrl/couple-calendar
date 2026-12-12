@@ -28,7 +28,7 @@ function seed() {
       ev('e1', { title: '저녁 데이트', date: d(0), allDay: false, time: '19:00', endTime: '21:30', owner: 'both', memo: '성수동 파스타집 예약 완료', remind: 60, createdBy: 'demo-a', updatedBy: 'demo-a' }),
       ev('e2', { title: '팀 회식', date: d(2), allDay: false, time: '18:30', endTime: '21:00', owner: 'demo-a', createdBy: 'demo-a', updatedBy: 'demo-a' }),
       ev('e3', { title: '필라테스', date: d(-3), allDay: false, time: '07:30', endTime: '08:20', owner: 'demo-b', repeat: 'weekly', createdBy: 'demo-b', updatedBy: 'demo-b' }),
-      ev('e4', { title: '부산 여행', date: d(12), endDate: d(14), allDay: true, owner: 'both', memo: 'KTX 08:00 출발', remind: 1440, createdBy: 'demo-b', updatedBy: 'demo-b' }),
+      ev('e4', { title: '부산 여행', date: d(12), endDate: d(14), allDay: true, owner: 'both', memo: 'KTX 08:00 출발', remind: 1440, notice: true, createdBy: 'demo-b', updatedBy: 'demo-b' }),
       ev('e5', { title: '엄마 생신 저녁', date: d(5), allDay: false, time: '12:00', endTime: '14:00', owner: 'demo-b', createdBy: 'demo-b', updatedBy: 'demo-b' }),
     ],
     photos: {},

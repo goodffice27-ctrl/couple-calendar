@@ -466,6 +466,7 @@ function headerHtml() {
         ? `<span class="names">${esc(nameOf(me()))} · ${esc(pName || '?')}</span>${dd && dd > 0 ? `<span class="dday">D+${dd}</span>` : ''}`
         : `<img class="brand-pin" src="icons/pin-spin.webp" width="44" height="44" alt="${esc(APP_NAME)}">`}
     </button>
+    ${noticeTickerHtml()}
     <div class="top-actions">
       ${store.mode === 'demo' ? '<span class="pill">데모</span>' : ''}
       ${S.offline ? '<span class="pill warn">오프라인</span>' : ''}
@@ -473,6 +474,106 @@ function headerHtml() {
     </div>
   </header>
   ${!pName ? `<button class="invite-banner" data-act="invite">상대와 연결하기 · 초대 코드 보기 / 받은 코드 입력</button>` : ''}`;
+}
+
+// ---------- 상단 공지: '공지'로 설정한 일정 중 아직 끝나지 않은 것을 핀 옆 띠에 순서대로 띄움 ----------
+const NOTICE_AHEAD = 400; // 반복 일정은 이 일수 안의 다음 회차를 찾음
+let noticeIdx = 0;
+let noticeShownId = null;
+let noticeTimer = null;
+function noticeItems() {
+  const t = toNum(localToday());
+  const out = [];
+  for (const ev of S.events || []) {
+    if (!ev.notice) continue;
+    const occ = occurrencesBetween(ev, t, t + NOTICE_AHEAD);
+    if (occ.length) out.push({ ev, start: occ[0] });
+  }
+  return out.sort((a, b) => a.start - b.start || (a.ev.allDay ? -1 : 1) - (b.ev.allDay ? -1 : 1) || (a.ev.time || '').localeCompare(b.ev.time || ''));
+}
+function noticeWhen({ ev, start }) {
+  const t = toNum(localToday());
+  if (start > t) { const ds = toStr(start); return { dd: `D-${start - t}`, day: `${Number(ds.slice(5, 7))}/${Number(ds.slice(8))}(${DOW[dowOf(start)]})` }; }
+  if (start === t) return { dd: '오늘', day: ev.allDay ? '종일' : fmtTime(ev.time) };
+  return { dd: '진행 중', day: `~ ${fmtDate(toStr(start + spanDays(ev)), false)}` };
+}
+function noticeTickerHtml() {
+  const list = noticeItems();
+  if (!list.length) { noticeShownId = null; return ''; }
+  if (noticeIdx >= list.length) noticeIdx = 0;
+  noticeShownId = list[noticeIdx].ev.id;
+  const items = list.map((it, i) => {
+    const w = noticeWhen(it);
+    return `<span class="ntk-item${i === noticeIdx ? ' on' : ''}" data-nid="${esc(it.ev.id)}"><b class="ntk-dd">${esc(w.dd)}</b><span class="ntk-title">${esc(it.ev.title)}</span><span class="ntk-day">${esc(w.day)}</span></span>`;
+  }).join('');
+  return `<button class="notice-tk" data-act="notice" aria-label="공지 일정 ${list.length}개 · 눌러서 자세히 보기">
+    <span class="ntk-tag">공지</span><span class="ntk-win">${items}</span>${list.length > 1 ? `<span class="ntk-count">${noticeIdx + 1}/${list.length}</span>` : ''}
+  </button>`;
+}
+function startNoticeRotation() {
+  if (noticeTimer) return;
+  noticeTimer = setInterval(() => {
+    const tk = $app.querySelector('.notice-tk');
+    if (!tk) return;
+    const els = [...tk.querySelectorAll('.ntk-item')];
+    if (els.length < 2 || document.hidden) return;
+    const cur = els.findIndex((x) => x.classList.contains('on'));
+    const nx = (cur + 1) % els.length;
+    els[cur].classList.remove('on'); els[cur].classList.add('out');
+    setTimeout(() => els[cur].classList.remove('out'), 450);
+    els[nx].classList.add('on');
+    noticeIdx = nx; noticeShownId = els[nx].dataset.nid;
+    const cnt = tk.querySelector('.ntk-count'); if (cnt) cnt.textContent = `${nx + 1}/${els.length}`;
+  }, 4000);
+}
+function openNoticeDetail(id) {
+  const ev = S.events.find((e) => e.id === id);
+  if (!ev) return;
+  const it = noticeItems().find((x) => x.ev.id === id) || { ev, start: toNum(ev.date) };
+  const c = colorOf(ev.owner);
+  const span = spanDays(ev);
+  const s = toStr(it.start);
+  let when = span ? `${fmtDate(s)} – ${fmtDate(toStr(it.start + span))}` : fmtDate(s);
+  when += ev.allDay ? ' · 종일' : ` · ${fmtTime(ev.time)}${ev.endTime ? ` – ${fmtTime(ev.endTime)}` : ''}`;
+  const w = noticeWhen(it);
+  const rows = [
+    ['구분', `<span style="color:${c};font-weight:800">${esc(ownerLabel(ev.owner))}</span>`],
+    ev.repeat && ev.repeat !== 'none' ? ['반복', esc(REPEAT[ev.repeat])] : null,
+    ev.remind !== null && ev.remind !== undefined && ev.remind !== '' ? ['알림', esc(((ev.allDay ? REMIND_ALLDAY : REMIND_TIMED).find(([v]) => v === String(ev.remind)) || [, '설정됨'])[1])] : null,
+    ['작성', esc(nameOf(ev.createdBy || ev.owner))],
+  ].filter(Boolean);
+  const photos = ev.photos || [];
+  openSheet(`
+    <div class="nd" style="--c:${c}">
+      <div class="nd-top"><span class="ntk-tag">공지</span><b class="nd-dd">${esc(w.dd)}</b></div>
+      <h3 class="nd-title">${esc(ev.title)}</h3>
+      <p class="nd-when">${esc(when)}</p>
+      ${ev.memo ? `<p class="nd-memo">${esc(ev.memo)}</p>` : ''}
+      ${photos.length ? `<div class="nd-photos">${photos.map((p, i) => `<img src="${esc(p.thumb)}" data-i="${i}" alt="">`).join('')}</div>` : ''}
+      <dl class="nd-rows">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+      ${rsvpHtml(ev)}
+      <div class="nd-btns">
+        <button type="button" class="btn" data-x="go">달력에서 보기</button>
+        <button type="button" class="btn primary" data-x="edit">수정</button>
+      </div>
+      <button type="button" class="link nd-off" data-x="off">공지에서 내리기</button>
+    </div>`, (root) => {
+    root.querySelectorAll('.nd-photos img').forEach((im) => { im.onclick = () => viewPhoto(photos[Number(im.dataset.i)]); });
+    root.querySelectorAll('[data-rsvp]').forEach((b) => { b.onclick = () => { setRsvp(ev, b.dataset.rsvp); closeSheet(); }; });
+    root.querySelector('[data-x=go]').onclick = () => {
+      closeSheet();
+      S.tab = 'cal'; localStorage.setItem('cc-tab', 'cal');
+      S.sel = s; S.y = Number(s.slice(0, 4)); S.m = Number(s.slice(5, 7)) - 1;
+      render();
+    };
+    root.querySelector('[data-x=edit]').onclick = () => openEditor(ev);
+    root.querySelector('[data-x=off]').onclick = () => {
+      const { id: eid, ...rest } = ev;
+      store.saveEvent(S.couple.id, { ...rest, id: eid, notice: false, updatedBy: me(), updatedAtMs: Date.now(), lastAction: 'update', notifyPending: false });
+      closeSheet();
+      toast('공지에서 내렸습니다');
+    };
+  });
 }
 
 function tabbarHtml() {
@@ -489,6 +590,8 @@ function bindCommon() {
   act('settings', openSettings);
   act('anniv', openAnniv);
   act('invite', openInvite);
+  act('notice', (e) => { const id = e.target.closest('[data-nid]')?.dataset.nid || noticeShownId; if (id) openNoticeDetail(id); });
+  startNoticeRotation();
   $app.querySelectorAll('[data-tab]').forEach((el) => {
     el.onclick = () => {
       S.tab = el.dataset.tab;
@@ -605,7 +708,7 @@ function renderAgenda(itemsMap) {
       <span class="bar"></span>
       <span class="ev-body">
         <span class="ev-top"><span class="ev-when">${esc(when)}</span><span class="owner" style="color:${c}">${esc(ownerLabel(ev.owner))}</span></span>
-        <span class="ev-title">${rv ? RSVP_MARK[rv.s] : ''}${esc(ev.title)} ${meta}</span>
+        <span class="ev-title">${rv ? RSVP_MARK[rv.s] : ''}${ev.notice ? '<i class="ev-notice">공지</i>' : ''}${esc(ev.title)} ${meta}</span>
         ${ev.memo ? `<span class="ev-memo">${esc(ev.memo)}</span>` : ''}
         ${thumbs ? `<span class="thumbs">${thumbs}</span>` : ''}
       </span>
@@ -860,6 +963,7 @@ function openEditor(ev, date, preset) {
     ${!isNew && responderOf(d) ? `<div class="field row between"><span>${esc(nameOf(responderOf(d)))}님 응답</span><span class="muted">${(() => { const r = responseOf(d); return r ? (r.s === 'yes' ? '참여 ✓' : '불참 ✕') : '아직 없음'; })()}</span></div>` : ''}
     <div class="field row between"><span>반복</span><select name="repeat">${Object.entries(REPEAT).map(([v, l]) => `<option value="${v}" ${d.repeat === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="field row between"><span>알림</span><select name="remind"></select></div>
+    <div class="field row between"><span>상단 공지로 띄우기<br><span class="muted small">일정이 끝날 때까지 맨 위 핀 옆에 표시됩니다</span></span><label class="switch"><input type="checkbox" name="notice" ${d.notice ? 'checked' : ''}><span></span></label></div>
     <textarea name="memo" rows="3" placeholder="메모" maxlength="1000">${esc(d.memo || '')}</textarea>
     <div class="photos"></div>
     <input type="file" accept="image/*" multiple hidden name="file">
@@ -998,7 +1102,7 @@ function openEditor(ev, date, preset) {
         title, date: f.date.value, endDate, allDay, time, endTime,
         owner: f.owner.value || me(), repeat: f.repeat.value,
         remind: f.remind.value === '' ? null : Number(f.remind.value),
-        memo: f.memo.value.trim(), photos: savedPhotos,
+        memo: f.memo.value.trim(), photos: savedPhotos, notice: f.notice.checked,
         createdBy: d.createdBy || me(), updatedBy: me(), updatedAtMs: Date.now(),
         lastAction: isNew ? 'create' : 'update', notifyPending: true,
       };
