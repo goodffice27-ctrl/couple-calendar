@@ -168,27 +168,27 @@ function showUpdateCard(version) {
   setTimeout(close, 15000);
 }
 // 자동 업데이트: 새 버전이 있으면 스스로 적용. 글을 쓰는 중이거나 잠금 화면이면 끝날 때까지 기다림.
-function autoUpdate(version, tries = 0) {
+function autoUpdate(version, tries = 0, force = false) {
   // 같은 버전을 이미 한 번 시도했는데도 그대로면(받기 실패) 반복하지 않고 안내 카드만 표시
   if (sessionStorage.getItem('cc-auto-upd') === version) return showUpdateCard(version);
   const busyNow = $sheetRoot.classList.contains('open') || document.documentElement.classList.contains('app-locked') || document.visibilityState !== 'visible';
-  if (busyNow) { if (tries < 150) setTimeout(() => autoUpdate(version, tries + 1), 2000); return; }
+  if (busyNow && !force) { if (tries < 150) setTimeout(() => autoUpdate(version, tries + 1), 2000); return; }
   sessionStorage.setItem('cc-auto-upd', version);
-  sessionStorage.setItem('cc-skip-lock', String(Date.now()));
+  if (!document.documentElement.classList.contains('app-locked')) sessionStorage.setItem('cc-skip-lock', String(Date.now()));
   toast(`새 버전(${version})으로 업데이트합니다…`, 4000);
-  setTimeout(applyUpdate, 900);
+  setTimeout(applyUpdate, force ? 0 : 900);
 }
-async function checkUpdate(manual) {
+async function checkUpdate(manual, force = false) {
   try {
     const v = await latestVersion();
     if (v.version && v.version !== APP_VERSION) {
       if (manual) { toast(`새 버전(${v.version})으로 업데이트합니다`); setTimeout(applyUpdate, 700); return; }
-      autoUpdate(v.version);
+      autoUpdate(v.version, 0, force);
     } else if (manual) toast(`최신 버전입니다 (${APP_VERSION})`);
   } catch (e) { if (manual) toast(navigator.onLine ? e.message : '인터넷 연결을 확인해 주세요.'); }
 }
 let lastUpdateCheck = 0;
-setTimeout(() => { lastUpdateCheck = Date.now(); checkUpdate(false); }, 2500); // 앱을 열 때도 확인
+lastUpdateCheck = Date.now(); checkUpdate(false, true); // 앱을 열면 기다리지 않고 바로 최신 버전 적용
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && Date.now() - lastUpdateCheck > 10 * 60000) { lastUpdateCheck = Date.now(); checkUpdate(false); }
 });
