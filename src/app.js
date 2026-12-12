@@ -629,9 +629,103 @@ function moveMonth(d) {
   render();
 }
 
+// ---------- 날짜 칸을 2초 누르면: 그날 일정을 말풍선으로 크게 보여 줌 + 풍선 부푸는 소리 ----------
+let audioCtx = null;
+function getAudio() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!audioCtx) audioCtx = new AC();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  } catch (e) { return null; }
+}
+// 풍선에 바람이 들어가는 소리: 점점 높아지는 바람 소리 + 고무가 늘어나는 음 + 마지막 '퐁'
+function playInflate() {
+  const ac = getAudio(); if (!ac) return;
+  const t = ac.currentTime, dur = 0.62;
+  const out = ac.createGain(); out.gain.value = 0.5; out.connect(ac.destination);
+  const buf = ac.createBuffer(1, Math.floor(ac.sampleRate * dur), ac.sampleRate);
+  const ch = buf.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+  const noise = ac.createBufferSource(); noise.buffer = buf;
+  const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.4;
+  bp.frequency.setValueAtTime(320, t); bp.frequency.exponentialRampToValueAtTime(1900, t + dur);
+  const ng = ac.createGain(); ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(0.5, t + dur * 0.75); ng.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  noise.connect(bp); bp.connect(ng); ng.connect(out); noise.start(t); noise.stop(t + dur);
+  const o = ac.createOscillator(); o.type = 'triangle';
+  o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(560, t + dur);
+  const og = ac.createGain(); og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.16, t + dur * 0.6); og.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(og); og.connect(out); o.start(t); o.stop(t + dur);
+  const p = ac.createOscillator(); p.type = 'sine';
+  p.frequency.setValueAtTime(880, t + dur); p.frequency.exponentialRampToValueAtTime(1320, t + dur + 0.09);
+  const pg = ac.createGain(); pg.gain.setValueAtTime(0.0001, t + dur); pg.gain.exponentialRampToValueAtTime(0.28, t + dur + 0.02); pg.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.22);
+  p.connect(pg); pg.connect(out); p.start(t + dur); p.stop(t + dur + 0.25);
+}
+function bindLongPress(el) {
+  let timer = null, sx = 0, sy = 0;
+  const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } el.classList.remove('holding'); };
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    const n = toNum(el.dataset.day);
+    const list = itemsForRange(n, n).get(n) || [];
+    if (!list.length) return;
+    getAudio(); // 소리는 손가락이 닿은 순간에 준비해 둬야 재생됨
+    sx = e.clientX; sy = e.clientY; el._held = false;
+    el.classList.add('holding');
+    timer = setTimeout(() => {
+      timer = null; el.classList.remove('holding'); el._held = true;
+      try { if (navigator.vibrate) navigator.vibrate(18); } catch (er) { /* 진동 미지원 */ }
+      playInflate();
+      showDayBubble(el, list);
+    }, 2000);
+  });
+  el.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 12) cancel(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => el.addEventListener(t, cancel));
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+function showDayBubble(cell, list) {
+  document.querySelectorAll('.bubble-ov').forEach((x) => x.remove());
+  const ds = cell.dataset.day, n = toNum(ds);
+  const hol = HOLIDAYS[ds];
+  const cy = cycleOn(n);
+  const tags = [
+    ...(hol ? [`<span class="tag tag-hol">${esc(hol)}</span>`] : []),
+    ...milestonesOn(n, S.couple).map((m) => `<span class="tag tag-m">${esc(m.label)}</span>`),
+    ...(cy ? [`<span class="tag tag-cy cy-${cy.kind}">${esc(cy.label)}</span>`] : []),
+  ].join('');
+  const rows = list.map(({ ev }) => {
+    const when = ev.allDay ? '종일' : `${fmtTime(ev.time)}${ev.endTime ? ` – ${fmtTime(ev.endTime)}` : ''}`;
+    return `<button class="bb-ev" data-id="${esc(ev.id)}" style="--c:${colorOf(ev.owner)}"><i></i><span><small>${esc(when)} · ${esc(ownerLabel(ev.owner))}</small><b>${esc(ev.title)}</b>${ev.memo ? `<em>${esc(ev.memo)}</em>` : ''}</span></button>`;
+  }).join('');
+  const ov = document.createElement('div');
+  ov.className = 'bubble-ov';
+  ov.innerHTML = `<div class="bubble" role="dialog" aria-label="${esc(fmtDate(ds))} 일정"><div class="bb-head"><h3>${esc(fmtDate(ds))}</h3><span class="bb-n">${list.length}건</span></div>${tags ? `<div class="bb-tags">${tags}</div>` : ''}<div class="bb-list">${rows}</div><i class="bb-tail"></i></div>`;
+  document.body.appendChild(ov);
+  const bb = ov.querySelector('.bubble'), tail = ov.querySelector('.bb-tail');
+  const r = cell.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
+  const w = Math.min(340, vw - 24); bb.style.width = `${w}px`;
+  const cx = r.left + r.width / 2;
+  const left = Math.max(12, Math.min(vw - w - 12, cx - w / 2));
+  const below = r.top < vh * 0.42;
+  bb.style.left = `${left}px`;
+  if (below) { bb.style.top = `${r.bottom + 14}px`; bb.classList.add('below'); } else { bb.style.bottom = `${vh - r.top + 14}px`; }
+  const tx = Math.max(26, Math.min(w - 26, cx - left));
+  tail.style.left = `${tx}px`;
+  bb.style.transformOrigin = `${tx}px ${below ? '-14px' : 'calc(100% + 14px)'}`;
+  bb.style.maxHeight = `${Math.max(160, (below ? vh - r.bottom : r.top) - 40)}px`;
+  const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 180); };
+  ov.addEventListener('click', (e) => {
+    const b = e.target.closest('.bb-ev');
+    if (b) { const ev = S.events.find((x) => x.id === b.dataset.id); ov.remove(); if (ev) openEditor(ev); return; }
+    if (!e.target.closest('.bubble')) close();
+  });
+}
+
 function bindMain() {
   $app.querySelectorAll('.cell').forEach((el) => {
+    bindLongPress(el);
     el.onclick = () => {
+      if (el._held) { el._held = false; return; }
       const ds = el.dataset.day;
       if (ds === S.sel) return openEditor(null, ds);
       S.sel = ds;
