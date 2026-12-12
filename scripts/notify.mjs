@@ -37,7 +37,7 @@ async function send(uids, title, body, key) {
     webpush: {
       notification: {
         title, body,
-        ...(APP_URL ? { icon: `${APP_URL}icons/icon-192-v3.png`, badge: `${APP_URL}icons/icon-192-v3.png` } : {}),
+        ...(APP_URL ? { icon: `${APP_URL}icons/icon-192-v4.png`, badge: `${APP_URL}icons/icon-192-v4.png` } : {}),
         tag: String(key || `${now}-${Math.random()}`).slice(0, 60),
       },
       ...(APP_URL ? { fcmOptions: { link: APP_URL } } : {}),
