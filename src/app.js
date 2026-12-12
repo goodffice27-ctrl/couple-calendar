@@ -606,9 +606,9 @@ function cycleOn(n) {
   if (idx > 12) return null; // 1년 정도까지만 예측
   const k = (n - c.last) % c.len;
   const ov = c.len - 14; // 다음 생리 예정일 14일 전을 배란 예정일로 봄
-  if (k < c.days) return { kind: 'period', predicted: idx > 0, label: `${idx > 0 ? '생리 예정' : '생리'} ${k + 1}일째` };
-  if (k === ov) return { kind: 'ovul', predicted: true, label: '배란 예정일' };
-  if (k >= ov - 5 && k <= ov + 1) return { kind: 'fertile', predicted: true, label: '가임기 예상' };
+  if (k < c.days) return { kind: 'period', predicted: idx > 0, label: `${idx > 0 ? '마법 예정' : '마법'} ${k + 1}일째` };
+  if (k === ov) return { kind: 'ovul', predicted: true, label: '빨콩데이' };
+  if (k >= ov - 5 && k <= ov + 1) return { kind: 'fertile', predicted: true, label: '벙커존' };
   return null;
 }
 function cycleNextText() {
@@ -1099,12 +1099,12 @@ function openSettings() {
       ${pid ? `<div class="field"><span>${esc(nameOf(pid))} 일정 색</span>${swatches(pid)}</div>` : ''}
       <div class="field"><span>함께하는 일정 색</span>${swatches('both')}</div>
       <div class="field row between"><span>연결 상태</span>${pid ? `<span class="state on"><i></i>${esc(nameOf(pid))}님과 연결됨</span>` : `<button class="btn small" data-x="invite">초대 코드 보기 · 입력</button>`}</div>
-      <h4>생리 주기</h4>
-      <div class="field row between"><span>달력에 표시<br><span class="muted small">예정일·가임기를 날짜 아래 점으로 표시합니다</span></span><label class="switch"><input type="checkbox" name="cyShow" ${cyc.last && cyc.show !== false ? 'checked' : ''}><span></span></label></div>
-      <div class="field row between"><span>마지막 생리 시작일</span><span class="row gap"><button type="button" class="btn small" data-x="cyToday">오늘 시작</button><input type="date" name="cyLast" value="${esc(cyc.last || '')}"></span></div>
-      <div class="field row between"><span>생리 주기</span><span class="stepper" data-k="cyLen" data-min="20" data-max="45"><button type="button" data-d="-1">−</button><b>${Number(cyc.len) || 28}</b><i>일</i><button type="button" data-d="1">+</button></span></div>
-      <div class="field row between"><span>생리 기간</span><span class="stepper" data-k="cyDays" data-min="2" data-max="10"><button type="button" data-d="-1">−</button><b>${Number(cyc.days) || 5}</b><i>일</i><button type="button" data-d="1">+</button></span></div>
-      <p class="hint cy-hint"><span id="cyNext">${esc(cycleNextText())}</span><br>표시: <i class="cy lg"></i> 생리 <i class="cy lg pred"></i> 생리 예정 <i class="cy lg fert"></i> 가임기 <i class="cy lg ovul"></i> 배란 예정<br>입력값으로 계산한 참고용 예측이며 실제와 다를 수 있습니다. 연결된 두 사람 모두에게 보입니다.</p>
+      <h4>마법 주기</h4>
+      <div class="field row between"><span>달력에 표시<br><span class="muted small">마법 예정일·벙커존·빨콩데이를 날짜 아래 점으로 표시합니다</span></span><label class="switch"><input type="checkbox" name="cyShow" ${cyc.last && cyc.show !== false ? 'checked' : ''}><span></span></label></div>
+      <div class="field row between"><span>마지막 마법 시작일</span><span class="row gap"><button type="button" class="btn small" data-x="cyToday">오늘 시작</button><input type="date" name="cyLast" value="${esc(cyc.last || '')}"></span></div>
+      <div class="field row between"><span>마법 주기</span><span class="stepper" data-k="cyLen" data-min="20" data-max="45"><button type="button" data-d="-1">−</button><b>${Number(cyc.len) || 28}</b><i>일</i><button type="button" data-d="1">+</button></span></div>
+      <div class="field row between"><span>마법 기간</span><span class="stepper" data-k="cyDays" data-min="2" data-max="10"><button type="button" data-d="-1">−</button><b>${Number(cyc.days) || 5}</b><i>일</i><button type="button" data-d="1">+</button></span></div>
+      <p class="hint cy-hint"><span id="cyNext">${esc(cycleNextText())}</span><br>표시: <i class="cy lg"></i> 마법 <i class="cy lg pred"></i> 마법 예정 <i class="cy lg fert"></i> 벙커존 <i class="cy lg ovul"></i> 빨콩데이<br>입력값으로 계산한 참고용 예측이며 실제와 다를 수 있습니다. 연결된 두 사람 모두에게 보입니다.</p>
       <h4>알림·설치</h4>
       <div class="field row between"><span>푸시 알림<br><span id="pushState">${pushStateHtml()}</span></span><button class="btn small ${pushPerm() === 'granted' ? '' : 'primary'}" data-x="push">${pushPerm() === 'granted' ? '다시 등록' : '알림 켜기'}</button></div>
       ${deferredInstall ? '<div class="field row between"><span>홈 화면에 설치</span><button class="btn small primary" data-x="install">설치</button></div>' : ''}
@@ -1138,7 +1138,7 @@ function openSettings() {
     const cyShow = root.querySelector('[name=cyShow]');
     cyLast.onchange = () => { cySave({ last: cyLast.value || '', show: !!cyLast.value }); cyShow.checked = !!cyLast.value; };
     cyShow.onchange = () => {
-      if (cyShow.checked && !cyLast.value) { cyShow.checked = false; return toast('마지막 생리 시작일을 먼저 입력해 주세요'); }
+      if (cyShow.checked && !cyLast.value) { cyShow.checked = false; return toast('마지막 마법 시작일을 먼저 입력해 주세요'); }
       cySave({ show: cyShow.checked });
     };
     root.querySelector('[data-x=cyToday]').onclick = () => { cyLast.value = kstTodayStr(); cyShow.checked = true; cySave({ last: cyLast.value, show: true }); toast('오늘을 시작일로 기록했습니다'); };
