@@ -179,7 +179,10 @@ export async function showLock() {
 
 export function initLock(options) {
   cfg = { ...cfg, ...options };
-  if (lockMode() !== 'none') showLock();
+  // 자동 업데이트로 다시 열린 직후(15초 이내)에는 비밀번호를 다시 묻지 않음
+  const skip = Number(sessionStorage.getItem('cc-skip-lock') || 0);
+  sessionStorage.removeItem('cc-skip-lock');
+  if (lockMode() !== 'none' && !(skip && Date.now() - skip < 15000)) showLock();
   document.addEventListener('visibilitychange', () => {
     if (lockMode() === 'none' || busy) return;
     // 창 이동, 알림창 내리기, 펼치기 같은 짧은 가림에는 잠그지 않음 (최소 15초). 단, 펼친 상태에서 접으면 바로 잠금.
