@@ -848,3 +848,6 @@ html,body,#app{background:#fff!important}
   .wcol{padding:50px 0}
   .wheel::before,.wheel::after{height:36px}
 }
+/* 상단 로고: 빙글빙글 도는 위치 핀 */
+.top .couple{display:inline-flex;align-items:center;gap:8px}
+.brand-pin{width:44px;height:44px;display:block;object-fit:contain;mix-blend-mode:multiply}

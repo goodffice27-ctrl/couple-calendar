@@ -438,7 +438,7 @@ function headerHtml() {
     <button class="couple" data-act="anniv">
       ${showNames()
         ? `<span class="names">${esc(nameOf(me()))} · ${esc(pName || '?')}</span>${dd && dd > 0 ? `<span class="dday">D+${dd}</span>` : ''}`
-        : `<span class="names">${esc(APP_NAME)}</span>`}
+        : `<img class="brand-pin" src="icons/pin-spin.webp" width="44" height="44" alt="${esc(APP_NAME)}">`}
     </button>
     <div class="top-actions">
       ${store.mode === 'demo' ? '<span class="pill">데모</span>' : ''}
