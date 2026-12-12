@@ -861,3 +861,8 @@ html,body,#app{background:#fff!important}
 .brand-3d::before{background-image:linear-gradient(100deg,#5B8CFF 0%,#2A5EF0 30%,#00A3C4 65%,#00C08A 100%)}
 .brand-3d::after{background-image:linear-gradient(180deg,rgba(255,255,255,.5) 0%,rgba(255,255,255,0) 50%)}
 @media (max-width:380px){.brand-3d{font-size:23px}.brand-pin{width:38px;height:38px}}
+/* 로고 글자: 핀과 같은 광택 흰색 입체 */
+.brand-3d{color:#B9C6E6;-webkit-text-fill-color:#B9C6E6;
+  text-shadow:0 -.5px 0 #DDE4F5,-.5px 0 0 #DDE4F5,.5px .5px 0 #C6D1EC,1px 1px 0 #C0CCE9,1.5px 1.5px 0 #BAC7E6,2px 2px 0 #B3C1E3,2.5px 2.5px 0 #ACBBE0,3px 3px 0 #A5B5DD,3.5px 3.5px 0 #9EAFD9,4px 4px 0 #97A9D6,5px 7px 9px rgba(54,85,187,.34),1px 2px 2px rgba(24,58,113,.22)}
+.brand-3d::before{background-image:linear-gradient(165deg,#FFFFFF 0%,#FBFCFF 38%,#E9EEFB 70%,#D9E2F6 100%)}
+.brand-3d::after{background-image:linear-gradient(180deg,rgba(255,255,255,.95) 0%,rgba(255,255,255,0) 42%)}
