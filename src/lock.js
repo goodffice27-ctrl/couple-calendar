@@ -146,6 +146,8 @@ function clearFails() { localStorage.removeItem(FAIL_KEY); }
 let cfg = { appName: '', onForgot: () => {} };
 let locked = false;
 let hiddenAt = 0;
+const isUnfolded = () => Math.min(window.screen?.width || 0, window.screen?.height || 0) >= 520;
+let wasOpen = isUnfolded();
 
 export async function showLock() {
   if (lockMode() === 'none' || locked) return;
@@ -180,11 +182,21 @@ export function initLock(options) {
   if (lockMode() !== 'none') showLock();
   document.addEventListener('visibilitychange', () => {
     if (lockMode() === 'none' || busy) return;
-    // 화면 접기·펼치기, 창 이동, 알림창 내리기 같은 짧은 가림에는 잠그지 않음 (최소 15초)
+    // 창 이동, 알림창 내리기, 펼치기 같은 짧은 가림에는 잠그지 않음 (최소 15초). 단, 펼친 상태에서 접으면 바로 잠금.
     const after = Math.max(15, Number(read().after || 0));
-    if (document.visibilityState === 'hidden') hiddenAt = Date.now();
-    else if (hiddenAt && Date.now() - hiddenAt >= after * 1000) showLock();
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+    const folded = wasOpen && !isUnfolded();
+    wasOpen = isUnfolded();
+    if (folded || (hiddenAt && Date.now() - hiddenAt >= after * 1000)) showLock();
   });
+  // 접힘 감지: 펼친 화면(짧은 변 520 이상) → 커버 화면으로 바뀌면 잠금. 펼칠 때는 그대로 사용.
+  const onFold = () => {
+    const open = isUnfolded();
+    if (wasOpen && !open && lockMode() !== 'none' && !busy) showLock();
+    wasOpen = open;
+  };
+  window.addEventListener('resize', onFold);
+  if (window.screen?.addEventListener) window.screen.addEventListener('change', onFold);
 }
 
 // 로그아웃할 때 잠금 설정도 지움 (다음 사람이 잠기지 않도록)
