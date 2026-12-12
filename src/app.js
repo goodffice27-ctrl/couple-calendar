@@ -556,10 +556,8 @@ function openNoticeDetail(id) {
     };
     root.querySelector('[data-x=edit]').onclick = () => openEditor(ev);
     root.querySelector('[data-x=off]').onclick = () => {
-      const { id: eid, ...rest } = ev;
-      store.saveEvent(S.couple.id, { ...rest, id: eid, notice: false, updatedBy: me(), updatedAtMs: Date.now(), lastAction: 'update', notifyPending: false });
+      setNotice(ev, false);
       closeSheet();
-      toast('공지에서 내렸습니다');
     };
   });
 }
@@ -799,6 +797,15 @@ function bindLongPress(el) {
   ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => el.addEventListener(t, cancel));
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 }
+// 길게 눌러 뜬 말풍선에서 일정을 바로 상단 공지로 등록·해제
+function noticeBtnHtml(ev) {
+  return `<button type="button" class="bb-nt${ev.notice ? ' on' : ''}" data-nt="${esc(ev.id)}" aria-pressed="${ev.notice ? 'true' : 'false'}">${ICON.pin}<span>${ev.notice ? '공지 중' : '공지 등록'}</span></button>`;
+}
+function setNotice(ev, on) {
+  const { id, ...rest } = ev;
+  store.saveEvent(S.couple.id, { ...rest, id, notice: on, updatedBy: me(), updatedAtMs: Date.now(), lastAction: 'update', notifyPending: false });
+  toast(on ? '상단 공지로 등록했습니다' : '공지에서 내렸습니다');
+}
 function showDayBubble(cell, list) {
   document.querySelectorAll('.bubble-ov').forEach((x) => x.remove());
   const ds = cell.dataset.day, n = toNum(ds);
@@ -811,11 +818,11 @@ function showDayBubble(cell, list) {
   ].join('');
   const rows = list.map(({ ev }) => {
     const when = ev.allDay ? '종일' : `${fmtTime(ev.time)}${ev.endTime ? ` – ${fmtTime(ev.endTime)}` : ''}`;
-    return `<button class="bb-ev" data-id="${esc(ev.id)}" style="--c:${colorOf(ev.owner)}"><i></i><span><small>${esc(when)} · ${esc(ownerLabel(ev.owner))}</small><b>${esc(ev.title)}</b>${ev.memo ? `<em>${esc(ev.memo)}</em>` : ''}</span></button>`;
+    return `<div class="bb-row"><button class="bb-ev" data-id="${esc(ev.id)}" style="--c:${colorOf(ev.owner)}"><i></i><span><small>${esc(when)} · ${esc(ownerLabel(ev.owner))}</small><b>${esc(ev.title)}</b>${ev.memo ? `<em>${esc(ev.memo)}</em>` : ''}</span></button>${noticeBtnHtml(ev)}</div>`;
   }).join('');
   const ov = document.createElement('div');
   ov.className = 'bubble-ov';
-  ov.innerHTML = `<div class="bubble" role="dialog" aria-label="${esc(fmtDate(ds))} 일정"><div class="bb-head"><h3>${esc(fmtDate(ds))}</h3><span class="bb-n">${list.length}건</span></div>${tags ? `<div class="bb-tags">${tags}</div>` : ''}<div class="bb-list">${rows}</div><i class="bb-tail"></i></div>`;
+  ov.innerHTML = `<div class="bubble" role="dialog" aria-label="${esc(fmtDate(ds))} 일정"><div class="bb-head"><h3>${esc(fmtDate(ds))}</h3><span class="bb-n">${list.length}건</span></div>${tags ? `<div class="bb-tags">${tags}</div>` : ''}<div class="bb-list">${rows}</div><p class="bb-hint">공지로 등록하면 일정이 끝날 때까지 맨 위 핀 옆 띠에 흘러갑니다.</p><i class="bb-tail"></i></div>`;
   document.body.appendChild(ov);
   const bb = ov.querySelector('.bubble'), tail = ov.querySelector('.bb-tail');
   const r = cell.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
@@ -831,6 +838,15 @@ function showDayBubble(cell, list) {
   bb.style.maxHeight = `${Math.max(160, (below ? vh - r.bottom : r.top) - 40)}px`;
   const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 180); };
   ov.addEventListener('click', (e) => {
+    const nt = e.target.closest('.bb-nt');
+    if (nt) {
+      const ev = S.events.find((x) => x.id === nt.dataset.nt);
+      if (!ev) return;
+      const on = !ev.notice;
+      setNotice(ev, on);
+      nt.outerHTML = noticeBtnHtml({ ...ev, notice: on });
+      return;
+    }
     const b = e.target.closest('.bb-ev');
     if (b) { const ev = S.events.find((x) => x.id === b.dataset.id); ov.remove(); if (ev) openEditor(ev); return; }
     if (!e.target.closest('.bubble')) close();

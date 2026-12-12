@@ -920,3 +920,12 @@ html,body,#app{background:#fff!important}
 .nd-btns{display:flex;gap:8px;margin-top:14px}
 .nd-btns .btn{flex:1}
 .nd-off{display:block;margin:8px auto 0;font-size:13.5px}
+/* 길게 누른 날짜 말풍선: 일정별 공지 등록 버튼 */
+.bb-row{display:flex;gap:8px;align-items:stretch}
+.bb-row .bb-ev{flex:1;min-width:0}
+.bb-nt{flex:none;width:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:16px;border:1px solid rgba(54,85,187,.20);background:#F0F7FF;color:#3655BB;font-size:12.5px;font-weight:800;letter-spacing:-.02em}
+.bb-nt svg{width:20px;height:20px}
+.bb-nt.on{border-color:transparent;color:#fff;background:var(--grad-vivid);background-size:200% 100%;box-shadow:0 6px 14px rgba(42,94,240,.28)}
+.bb-nt:active{transform:scale(.95)}
+.bb-hint{margin:10px 2px 0;font-size:12.5px;line-height:1.45;color:#757575;font-weight:600}
+#toast{z-index:300}
