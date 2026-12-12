@@ -459,14 +459,16 @@ function pendingShareOnce() { if (!pendingShare || shareUsed) return false; shar
 function headerHtml() {
   const pName = partnerUid() ? nameOf(partnerUid()) : null;
   const dd = daysTogether(S.couple, toNum(localToday()));
+  const pin = !showNames();
+  const brand = `<button class="couple" data-act="anniv">
+      ${pin
+        ? `<img class="brand-pin" src="icons/pin-spin-alpha.webp" width="44" height="44" alt="${esc(APP_NAME)}">`
+        : `<span class="names">${esc(nameOf(me()))} · ${esc(pName || '?')}</span>${dd && dd > 0 ? `<span class="dday">D+${dd}</span>` : ''}`}
+    </button>`;
+  const band = noticeBandHtml();
   return `
   <header class="top">
-    <button class="couple" data-act="anniv">
-      ${showNames()
-        ? `<span class="names">${esc(nameOf(me()))} · ${esc(pName || '?')}</span>${dd && dd > 0 ? `<span class="dday">D+${dd}</span>` : ''}`
-        : `<img class="brand-pin" src="icons/pin-spin.webp" width="44" height="44" alt="${esc(APP_NAME)}">`}
-    </button>
-    ${noticeTickerHtml()}
+    ${band && pin ? `<div class="pin-band">${band}${brand}</div>` : `${brand}${band}`}
     <div class="top-actions">
       ${store.mode === 'demo' ? '<span class="pill">데모</span>' : ''}
       ${S.offline ? '<span class="pill warn">오프라인</span>' : ''}
@@ -478,9 +480,6 @@ function headerHtml() {
 
 // ---------- 상단 공지: '공지'로 설정한 일정 중 아직 끝나지 않은 것을 핀 옆 띠에 순서대로 띄움 ----------
 const NOTICE_AHEAD = 400; // 반복 일정은 이 일수 안의 다음 회차를 찾음
-let noticeIdx = 0;
-let noticeShownId = null;
-let noticeTimer = null;
 function noticeItems() {
   const t = toNum(localToday());
   const out = [];
@@ -497,34 +496,23 @@ function noticeWhen({ ev, start }) {
   if (start === t) return { dd: '오늘', day: ev.allDay ? '종일' : fmtTime(ev.time) };
   return { dd: '진행 중', day: `~ ${fmtDate(toStr(start + spanDays(ev)), false)}` };
 }
-function noticeTickerHtml() {
+// 흐르는 띠: 공지 전체를 한 줄로 이어 계속 왼쪽으로 흘려보냄. 핀이 있으면 글자가 핀 뒤로 들어감
+const NOTICE_PX_PER_S = 38;
+function noticeBandHtml() {
   const list = noticeItems();
-  if (!list.length) { noticeShownId = null; return ''; }
-  if (noticeIdx >= list.length) noticeIdx = 0;
-  noticeShownId = list[noticeIdx].ev.id;
-  const items = list.map((it, i) => {
+  if (!list.length) return '';
+  const one = list.map((it) => {
     const w = noticeWhen(it);
-    return `<span class="ntk-item${i === noticeIdx ? ' on' : ''}" data-nid="${esc(it.ev.id)}"><b class="ntk-dd">${esc(w.dd)}</b><span class="ntk-title">${esc(it.ev.title)}</span><span class="ntk-day">${esc(w.day)}</span></span>`;
+    return `<span class="nb-item" data-nid="${esc(it.ev.id)}"><b class="nb-dd">${esc(w.dd)}</b><span class="nb-title">${esc(it.ev.title)}</span><span class="nb-day">${esc(w.day)}</span><i class="nb-dot" aria-hidden="true"></i></span>`;
   }).join('');
-  return `<button class="notice-tk" data-act="notice" aria-label="공지 일정 ${list.length}개 · 눌러서 자세히 보기">
-    <span class="ntk-tag">공지</span><span class="ntk-win">${items}</span>${list.length > 1 ? `<span class="ntk-count">${noticeIdx + 1}/${list.length}</span>` : ''}
+  const chars = list.reduce((n, it) => n + it.ev.title.length + 12, 0);
+  const reps = Math.max(1, Math.ceil(40 / chars));          // 짧으면 반복해 띠를 채움
+  const half = one.repeat(reps);
+  const dur = Math.max(9, Math.round((chars * reps * 8.5) / NOTICE_PX_PER_S));
+  const delay = -((Date.now() / 1000) % dur).toFixed(2);    // 화면을 다시 그려도 흐름이 끊기지 않게
+  return `<button class="notice-band" data-act="notice" aria-label="공지 일정 ${list.length}개 · 눌러서 자세히 보기">
+    <span class="nb-win"><span class="nb-run" style="animation-duration:${dur}s;animation-delay:${delay}s">${half}${half}</span></span>
   </button>`;
-}
-function startNoticeRotation() {
-  if (noticeTimer) return;
-  noticeTimer = setInterval(() => {
-    const tk = $app.querySelector('.notice-tk');
-    if (!tk) return;
-    const els = [...tk.querySelectorAll('.ntk-item')];
-    if (els.length < 2 || document.hidden) return;
-    const cur = els.findIndex((x) => x.classList.contains('on'));
-    const nx = (cur + 1) % els.length;
-    els[cur].classList.remove('on'); els[cur].classList.add('out');
-    setTimeout(() => els[cur].classList.remove('out'), 450);
-    els[nx].classList.add('on');
-    noticeIdx = nx; noticeShownId = els[nx].dataset.nid;
-    const cnt = tk.querySelector('.ntk-count'); if (cnt) cnt.textContent = `${nx + 1}/${els.length}`;
-  }, 4000);
 }
 function openNoticeDetail(id) {
   const ev = S.events.find((e) => e.id === id);
@@ -590,8 +578,7 @@ function bindCommon() {
   act('settings', openSettings);
   act('anniv', openAnniv);
   act('invite', openInvite);
-  act('notice', (e) => { const id = e.target.closest('[data-nid]')?.dataset.nid || noticeShownId; if (id) openNoticeDetail(id); });
-  startNoticeRotation();
+  act('notice', (e) => { const id = e.target.closest('[data-nid]')?.dataset.nid || noticeItems()[0]?.ev.id; if (id) openNoticeDetail(id); });
   $app.querySelectorAll('[data-tab]').forEach((el) => {
     el.onclick = () => {
       S.tab = el.dataset.tab;
