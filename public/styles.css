@@ -936,3 +936,4 @@ html,body,#app{background:#fff!important}
 .notice-band.still .nb-dd,.notice-band.still .nb-day{flex:none}
 .notice-band.still .nb-dot{display:none}
 .pin-band .notice-band.still .nb-run{padding-left:26px}
+.url-row input.loading{background:linear-gradient(90deg,#F4F7FE,#E4EBFF,#F4F7FE);background-size:200% 100%;animation:flow 1s linear infinite alternate}

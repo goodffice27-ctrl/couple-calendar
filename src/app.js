@@ -1902,7 +1902,7 @@ function openPlaceEditor(place, preset) {
     </div>` : ''}
     <input class="title-input" name="name" placeholder="장소 이름" value="${esc(d.name)}" maxlength="60" required>
     <label class="field row between"><span>주소</span><input name="address" value="${esc(d.address)}" placeholder="예: 서울 성동구 서울숲2길 32"></label>
-    <div class="field row between"><span>지도 링크</span><span class="url-row"><input name="url" value="${esc(d.url)}" placeholder="네이버 또는 구글 지도 링크" inputmode="url"><button type="button" class="btn small" data-x="refetch">불러오기</button></span></div>
+    <div class="field row between"><span>지도 링크</span><span class="url-row"><input name="url" value="${esc(d.url)}" placeholder="링크를 넣으면 자동으로 불러옵니다" inputmode="url"></span></div>
     <label class="field row between"><span>연락처</span><input name="phone" value="${esc(d.phone || '')}" placeholder="02-123-4567" inputmode="tel" maxlength="30"></label>
     <label class="field"><span>영업시간</span><textarea name="hours" rows="2" maxlength="300" placeholder="예: 월~토 11:00~22:00">${esc(d.hours || '')}</textarea></label>
     <label class="field"><span>브레이크타임</span><textarea name="breakTime" rows="1" maxlength="200" placeholder="예: 평일 15:00~17:00">${esc(d.breakTime || '')}</textarea></label>
@@ -1941,10 +1941,16 @@ function openPlaceEditor(place, preset) {
       if (!x.name && !x.address && !x.url) toast('장소 정보를 찾지 못했어요. 직접 입력해 주세요.');
     };
     // 네이버 장소 정보 서버(Cloudflare)로 상호·주소·연락처·영업시간·사진을 채웁니다
+    let lastFetched = isNew ? '' : (d.url || ''), fetching = false;
     const fetchNaver = async (text, btn) => {
-      const link = (String(text).match(/https:\/\/[^\s]+/) || [''])[0];
+      // 'https://'가 빠진 링크(naver.me/…)나 http 링크도 받아 줌
+      let link = (String(text).match(/https?:\/\/[^\s]+/) || String(text).match(/(?:naver\.me|map\.naver\.com|maps\.app\.goo\.gl|share\.google|(?:www\.|maps\.)?google\.[a-z.]+)\/[^\s]+/) || [''])[0];
+      if (link && !/^https?:/.test(link)) link = `https://${link}`;
+      link = link.replace(/^http:/, 'https:');
+      if (!link || link === lastFetched || fetching) return false;
       if (!CFG.placeApi || !link || !/naver\.(me|com)|goo\.gl|google\.(com|co\.kr)/.test(link)) return false;
       if (btn) { btn.disabled = true; btn.textContent = '불러오는 중…'; }
+      fetching = true; f.url.classList.add('loading');
       try {
         const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
         const r = await fetch(`${CFG.placeApi}?url=${encodeURIComponent(link)}`, { signal: ctl.signal });
@@ -1954,7 +1960,7 @@ function openPlaceEditor(place, preset) {
         f.name.value = x.name;
         if (x.address) f.address.value = x.address;
         else if (x.source === 'google' && x.lat != null) { const a = await reverseGeocode(x.lat, x.lng); if (a) f.address.value = a; }
-        f.url.value = link;
+        f.url.value = link; lastFetched = link;
         if (x.phone) f.phone.value = x.phone;
         if (x.hours) f.hours.value = x.hours;
         if (x.source !== 'google') f.breakTime.value = x.breakTime || '';
@@ -1969,18 +1975,25 @@ function openPlaceEditor(place, preset) {
       } catch (e) {
         toast(e.name === 'AbortError' ? '응답이 늦어 중단했어요. 잠시 후 다시 시도해 주세요.' : e.message, 3500);
         return false;
-      } finally { if (btn) { btn.disabled = false; btn.textContent = btn.dataset.x === 'parse' ? '가져오기' : '불러오기'; } }
+      } finally { fetching = false; f.url.classList.remove('loading'); if (btn) { btn.disabled = false; btn.textContent = '가져오기'; } }
     };
     const parseBtn = root.querySelector('[data-x=parse]');
     if (parseBtn) parseBtn.onclick = async () => {
       const shared = parseShared(f.paste.value);
       fill(shared);
-      await fetchNaver(f.paste.value, parseBtn);
+      lastFetched = ''; // 버튼을 직접 누르면 같은 링크라도 다시 불러옴
+      const ok = await fetchNaver(f.paste.value, parseBtn) || await fetchNaver(f.url.value, parseBtn);
+      if (!ok && !CFG.placeApi) toast('장소 정보 서버가 아직 연결되지 않았습니다');
     };
-    const refetchBtn = root.querySelector('[data-x=refetch]');
-    refetchBtn.onclick = () => { if (!f.url.value.trim()) return toast('지도 링크를 먼저 넣어 주세요'); fetchNaver(f.url.value, refetchBtn).then((ok) => { if (!ok && !CFG.placeApi) toast('장소 정보 서버가 아직 연결되지 않았습니다'); }); };
+    // 붙여 넣거나 입력을 멈추면 버튼을 누르지 않아도 자동으로 불러옴
+    let autoT = null;
+    const autoFetch = (el, ms) => { clearTimeout(autoT); autoT = setTimeout(() => { if (el.name === 'paste') { fill(parseShared(el.value)); } fetchNaver(el.value, parseBtn).then((ok) => { if (!ok && el.name === 'paste') fetchNaver(f.url.value, parseBtn); }); }, ms); };
+    if (f.paste) { f.paste.addEventListener('paste', () => autoFetch(f.paste, 150)); f.paste.addEventListener('input', () => autoFetch(f.paste, 900)); }
+    f.url.addEventListener('paste', () => autoFetch(f.url, 150));
+    f.url.addEventListener('input', () => autoFetch(f.url, 1200));
+    f.url.addEventListener('change', () => autoFetch(f.url, 0));
     if (preset && (preset.name || preset.address || preset.url) && isNew) {
-      if (preset.url && CFG.placeApi) fetchNaver(preset.url, refetchBtn);
+      if (preset.url && CFG.placeApi) fetchNaver(preset.url, parseBtn);
       else toast('네이버 지도에서 받은 정보를 채웠어요. 확인 후 저장해 주세요.', 3500);
     }
     root.querySelector('[data-x=cancel]').onclick = () => closeSheet();
