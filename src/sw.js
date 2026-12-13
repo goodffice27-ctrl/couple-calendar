@@ -18,7 +18,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    // 브라우저 임시 저장분(최대 10분 묵은 파일)을 쓰지 않고 서버에 매번 최신 여부를 확인
+    fetch(e.request.mode === 'navigate' ? e.request.url : e.request, { cache: 'no-cache' })
       .then((r) => { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); return r; })
       .catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match('./index.html'))),
   );

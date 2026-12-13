@@ -814,7 +814,7 @@ function lpStart(target, x, y) {
   if (!el || !$app.contains(el)) return;
   const day = el.dataset.day; const n = toNum(day);
   if (!(itemsForRange(n, n).get(n) || []).length) return;
-  getAudio(); // 소리는 손가락이 닿은 순간에 준비해 둬야 재생됨
+  try { getAudio(); } catch (er) { /* 소리 준비 실패는 무시 */ } // 소리는 손가락이 닿은 순간에 준비해 둬야 재생됨
   lpDay = day; lpX = x; lpY = y;
   el.classList.add('holding');
   lpTimer = setTimeout(() => {
@@ -824,8 +824,8 @@ function lpStart(target, x, y) {
     const list = itemsForRange(n, n).get(n) || [];
     if (!list.length) return;
     lpHeldAt = Date.now();
-    try { if (navigator.vibrate) navigator.vibrate(18); } catch (er) { /* 진동 미지원 */ }
-    playInflate();
+    try { if (navigator.vibrate) navigator.vibrate(45); } catch (er) { /* 진동 미지원 */ }
+    try { playInflate(); } catch (er) { /* 소리 실패는 무시 */ }
     showDayBubble(cell, list);
   }, 2000);
 }
@@ -837,7 +837,10 @@ document.addEventListener('touchstart', (e) => { lpTouching = true; lpTouchAt = 
 document.addEventListener('touchmove', (e) => lpMove(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
 const lpTouchEnd = (e) => { lpTouching = e.touches.length > 0; lpTouchAt = Date.now(); lpCancel(); };
 document.addEventListener('touchend', lpTouchEnd, { passive: true });
-document.addEventListener('touchcancel', lpTouchEnd, { passive: true });
+// 안드로이드는 길게 누르면(약 0.5초) 자체 '길게 누르기' 동작을 시작하면서 touchcancel을 보내는 경우가 있음.
+// 이때 타이머를 끊으면 2초 누르기가 영영 완성되지 않으므로 끊지 않고, 실제로 화면이 스크롤될 때만 끊음.
+document.addEventListener('touchcancel', (e) => { lpTouching = e.touches.length > 0; lpTouchAt = Date.now(); }, { passive: true });
+window.addEventListener('scroll', lpCancel, { passive: true, capture: true });
 document.addEventListener('mousedown', (e) => { if (!e.button && lpMouseOk()) lpStart(e.target, e.clientX, e.clientY); });
 document.addEventListener('mousemove', (e) => { if (lpMouseOk()) lpMove(e.clientX, e.clientY); });
 document.addEventListener('mouseup', () => { if (lpMouseOk()) lpCancel(); });
@@ -886,6 +889,7 @@ function showDayBubble(cell, list) {
   let armed = false;
   const arm = () => setTimeout(() => { armed = true; }, 350);
   ['touchend', 'touchcancel', 'mouseup'].forEach((t) => document.addEventListener(t, arm, { once: true, passive: true }));
+  setTimeout(() => { armed = true; }, 1500); // 손 떼는 신호가 오지 않는 기기 대비
   ov.addEventListener('click', (e) => {
     if (!armed) return;
     const nt = e.target.closest('.bb-nt');
