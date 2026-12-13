@@ -516,6 +516,9 @@ function noticeWhen({ ev, start }) {
 }
 // 흐르는 띠: 공지 전체를 한 줄로 이어 계속 왼쪽으로 흘려보냄. 핀이 있으면 글자가 핀 뒤로 들어감
 const NOTICE_PX_PER_S = 38;
+const NOTICE_MAX = 3; // 공지는 최대 3개
+const noticeFull = (exceptId) => noticeItems().filter((x) => x.ev.id !== exceptId).length >= NOTICE_MAX;
+const NOTICE_FULL_MSG = `공지는 최대 ${NOTICE_MAX}개까지 등록할 수 있습니다. 다른 공지를 내린 뒤 등록해 주세요`;
 function noticeBandHtml() {
   const list = noticeItems();
   if (!list.length) return '';
@@ -523,6 +526,10 @@ function noticeBandHtml() {
     const w = noticeWhen(it);
     return `<span class="nb-item" data-nid="${esc(it.ev.id)}"><b class="nb-dd">${esc(w.dd)}</b><span class="nb-title">${esc(it.ev.title)}</span><span class="nb-day">${esc(w.day)}</span><i class="nb-dot" aria-hidden="true"></i></span>`;
   }).join('');
+  // 공지가 1개면 흐르지 않고 멈춰 있고, 2개부터 흐름
+  if (list.length === 1) {
+    return `<button class="notice-band still" data-act="notice" aria-label="공지 일정 1개 · 눌러서 자세히 보기"><span class="nb-win"><span class="nb-run">${one}</span></span></button>`;
+  }
   const chars = list.reduce((n, it) => n + it.ev.title.length + 12, 0);
   const reps = Math.max(1, Math.ceil(40 / chars));          // 짧으면 반복해 띠를 채움
   const half = one.repeat(reps);
@@ -886,6 +893,7 @@ function showDayBubble(cell, list) {
       const ev = S.events.find((x) => x.id === nt.dataset.nt);
       if (!ev) return;
       const on = !ev.notice;
+      if (on && noticeFull(ev.id)) return toast(NOTICE_FULL_MSG, 3600);
       setNotice(ev, on);
       nt.outerHTML = noticeBtnHtml({ ...ev, notice: on });
       return;
@@ -1131,6 +1139,7 @@ function openEditor(ev, date, preset) {
       e.preventDefault();
       const title = f.title.value.trim();
       if (!title) return toast('제목을 입력해 주세요');
+      if (f.notice.checked && !(ev && ev.notice) && noticeFull(ev && ev.id)) return toast(NOTICE_FULL_MSG, 3600);
       const cid = S.couple.id;
       const allDay = f.allDay.checked;
       let endDate = f.endDate.value || f.date.value;

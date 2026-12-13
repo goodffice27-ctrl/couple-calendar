@@ -929,3 +929,10 @@ html,body,#app{background:#fff!important}
 .bb-nt:active{transform:scale(.95)}
 .bb-hint{margin:10px 2px 0;font-size:12.5px;line-height:1.45;color:#757575;font-weight:600}
 #toast{z-index:300}
+/* 공지 1개: 흐르지 않고 멈춤 (길면 말줄임) */
+.notice-band.still .nb-run{animation:none;display:flex;min-width:0;width:100%}
+.notice-band.still .nb-item{min-width:0;padding-right:10px;flex:1}
+.notice-band.still .nb-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.notice-band.still .nb-dd,.notice-band.still .nb-day{flex:none}
+.notice-band.still .nb-dot{display:none}
+.pin-band .notice-band.still .nb-run{padding-left:26px}
