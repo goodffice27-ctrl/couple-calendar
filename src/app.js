@@ -190,7 +190,7 @@ async function checkUpdate(manual, force = false) {
 let lastUpdateCheck = 0;
 lastUpdateCheck = Date.now(); checkUpdate(false, true); // 앱을 열면 기다리지 않고 바로 최신 버전 적용
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && Date.now() - lastUpdateCheck > 10 * 60000) { lastUpdateCheck = Date.now(); checkUpdate(false); }
+  if (document.visibilityState === 'visible' && Date.now() - lastUpdateCheck > 60000) { lastUpdateCheck = Date.now(); checkUpdate(false); }
 });
 
 // ---------- 시작 ----------
