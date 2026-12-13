@@ -480,13 +480,31 @@ function headerHtml() {
 
 // ---------- 상단 공지: '공지'로 설정한 일정 중 아직 끝나지 않은 것을 핀 옆 띠에 순서대로 띄움 ----------
 const NOTICE_AHEAD = 400; // 반복 일정은 이 일수 안의 다음 회차를 찾음
+// 일정이 지난 공지는 자동으로 내림 (일정 자체는 달력에 그대로 남고 '공지' 표시만 해제)
+const noticeCleared = new Set();
+function clearPastNotice(ev) {
+  if (noticeCleared.has(ev.id) || !S.couple?.id) return;
+  noticeCleared.add(ev.id);
+  setTimeout(() => {
+    const cur = (S.events || []).find((x) => x.id === ev.id);
+    if (!cur || !cur.notice) return;
+    Promise.resolve(store.saveEvent(S.couple.id, { ...cur, notice: false, notifyPending: false })).catch(() => noticeCleared.delete(ev.id));
+  }, 0);
+}
 function noticeItems() {
   const t = toNum(localToday());
+  const d = new Date(); const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   const out = [];
   for (const ev of S.events || []) {
     if (!ev.notice) continue;
-    const occ = occurrencesBetween(ev, t, t + NOTICE_AHEAD);
+    // 끝난 회차는 제외: 마지막 날이 오늘이고 끝나는 시각(없으면 시작 시각)이 지났으면 끝난 것으로 봄
+    const alive = (st) => {
+      const endDay = st + spanDays(ev);
+      return endDay > t || (endDay === t && (ev.allDay || (ev.endTime || ev.time || '99:99') > hhmm));
+    };
+    const occ = occurrencesBetween(ev, t, t + NOTICE_AHEAD).filter(alive);
     if (occ.length) out.push({ ev, start: occ[0] });
+    else if (!occurrencesBetween(ev, t, t + 3700).some(alive)) clearPastNotice(ev); // 먼 미래 회차도 없을 때만 내림
   }
   return out.sort((a, b) => a.start - b.start || (a.ev.allDay ? -1 : 1) - (b.ev.allDay ? -1 : 1) || (a.ev.time || '').localeCompare(b.ev.time || ''));
 }
@@ -775,28 +793,48 @@ function playInflate() {
   const pg = ac.createGain(); pg.gain.setValueAtTime(0.0001, t + dur); pg.gain.exponentialRampToValueAtTime(0.28, t + dur + 0.02); pg.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.22);
   p.connect(pg); pg.connect(out); p.start(t + dur); p.stop(t + dur + 0.25);
 }
-function bindLongPress(el) {
-  let timer = null, sx = 0, sy = 0;
-  const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } el.classList.remove('holding'); };
-  el.addEventListener('pointerdown', (e) => {
-    if (e.button) return;
-    const n = toNum(el.dataset.day);
+// 화면이 다시 그려지거나(실시간 동기화) 브라우저가 터치를 가로채도(pointercancel) 끊기지 않도록,
+// 칸마다 붙이지 않고 문서 전체에서 터치·마우스를 직접 추적합니다.
+let lpTimer = null, lpDay = '', lpX = 0, lpY = 0, lpHeldAt = 0;
+const lpCell = (day) => $app.querySelector(`.cell[data-day="${day}"]`);
+function lpCancel() {
+  if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; }
+  document.querySelectorAll('.cell.holding').forEach((c) => c.classList.remove('holding'));
+}
+function lpStart(target, x, y) {
+  lpCancel();
+  const el = target && target.closest ? target.closest('.cell[data-day]') : null;
+  if (!el || !$app.contains(el)) return;
+  const day = el.dataset.day; const n = toNum(day);
+  if (!(itemsForRange(n, n).get(n) || []).length) return;
+  getAudio(); // 소리는 손가락이 닿은 순간에 준비해 둬야 재생됨
+  lpDay = day; lpX = x; lpY = y;
+  el.classList.add('holding');
+  lpTimer = setTimeout(() => {
+    lpTimer = null;
+    const cell = lpCell(lpDay); if (!cell) return;
+    cell.classList.remove('holding');
     const list = itemsForRange(n, n).get(n) || [];
     if (!list.length) return;
-    getAudio(); // 소리는 손가락이 닿은 순간에 준비해 둬야 재생됨
-    sx = e.clientX; sy = e.clientY; el._held = false;
-    el.classList.add('holding');
-    timer = setTimeout(() => {
-      timer = null; el.classList.remove('holding'); el._held = true;
-      try { if (navigator.vibrate) navigator.vibrate(18); } catch (er) { /* 진동 미지원 */ }
-      playInflate();
-      showDayBubble(el, list);
-    }, 2000);
-  });
-  el.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 12) cancel(); });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => el.addEventListener(t, cancel));
-  el.addEventListener('contextmenu', (e) => e.preventDefault());
+    lpHeldAt = Date.now();
+    try { if (navigator.vibrate) navigator.vibrate(18); } catch (er) { /* 진동 미지원 */ }
+    playInflate();
+    showDayBubble(cell, list);
+  }, 2000);
 }
+const lpMove = (x, y) => { if (lpTimer && Math.hypot(x - lpX, y - lpY) > 22) lpCancel(); };
+// 터치 기기는 터치 뒤에 가짜 마우스 이벤트를 함께 보내므로, 터치 중·직후의 마우스 이벤트는 무시
+let lpTouching = false, lpTouchAt = 0;
+const lpMouseOk = () => !lpTouching && Date.now() - lpTouchAt > 1500;
+document.addEventListener('touchstart', (e) => { lpTouching = true; lpTouchAt = Date.now(); if (e.touches.length === 1) lpStart(e.target, e.touches[0].clientX, e.touches[0].clientY); else lpCancel(); }, { passive: true });
+document.addEventListener('touchmove', (e) => lpMove(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+const lpTouchEnd = (e) => { lpTouching = e.touches.length > 0; lpTouchAt = Date.now(); lpCancel(); };
+document.addEventListener('touchend', lpTouchEnd, { passive: true });
+document.addEventListener('touchcancel', lpTouchEnd, { passive: true });
+document.addEventListener('mousedown', (e) => { if (!e.button && lpMouseOk()) lpStart(e.target, e.clientX, e.clientY); });
+document.addEventListener('mousemove', (e) => { if (lpMouseOk()) lpMove(e.clientX, e.clientY); });
+document.addEventListener('mouseup', () => { if (lpMouseOk()) lpCancel(); });
+document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('.cell[data-day]')) e.preventDefault(); });
 // 길게 눌러 뜬 말풍선에서 일정을 바로 상단 공지로 등록·해제
 function noticeBtnHtml(ev) {
   return `<button type="button" class="bb-nt${ev.notice ? ' on' : ''}" data-nt="${esc(ev.id)}" aria-pressed="${ev.notice ? 'true' : 'false'}">${ICON.pin}<span>${ev.notice ? '공지 중' : '공지 등록'}</span></button>`;
@@ -837,7 +875,12 @@ function showDayBubble(cell, list) {
   bb.style.transformOrigin = `${tx}px ${below ? '-14px' : 'calc(100% + 14px)'}`;
   bb.style.maxHeight = `${Math.max(160, (below ? vh - r.bottom : r.top) - 40)}px`;
   const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 180); };
+  // 길게 누르던 손가락을 떼는 순간의 클릭이 말풍선을 바로 닫아 버리지 않도록, 손을 뗀 뒤부터 클릭을 받음
+  let armed = false;
+  const arm = () => setTimeout(() => { armed = true; }, 350);
+  ['touchend', 'touchcancel', 'mouseup'].forEach((t) => document.addEventListener(t, arm, { once: true, passive: true }));
   ov.addEventListener('click', (e) => {
+    if (!armed) return;
     const nt = e.target.closest('.bb-nt');
     if (nt) {
       const ev = S.events.find((x) => x.id === nt.dataset.nt);
@@ -855,9 +898,8 @@ function showDayBubble(cell, list) {
 
 function bindMain() {
   $app.querySelectorAll('.cell').forEach((el) => {
-    bindLongPress(el);
     el.onclick = () => {
-      if (el._held) { el._held = false; return; }
+      if (Date.now() - lpHeldAt < 1200) return; // 길게 눌러 말풍선을 띄운 직후의 클릭은 무시
       const ds = el.dataset.day;
       if (ds === S.sel) return openEditor(null, ds);
       S.sel = ds;
