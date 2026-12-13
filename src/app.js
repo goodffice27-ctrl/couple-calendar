@@ -1897,7 +1897,7 @@ function openPlaceEditor(place, preset) {
       <button type="submit" class="link strong">저장</button>
     </div>
     ${isNew ? `<div class="paste-box">
-      <textarea name="paste" rows="2" placeholder="네이버 지도 '공유' 링크를 붙여 넣으세요 (상호·주소·연락처·영업시간·사진 자동 입력). 구글 지도 링크는 상호·주소만 채워집니다."></textarea>
+      <textarea name="paste" rows="2" placeholder="네이버 지도 '공유' 링크를 붙여 넣으면 자동으로 불러옵니다 (상호·주소·연락처·영업시간·사진). 구글 지도 링크는 상호·주소만 채워집니다."></textarea>
       <button type="button" class="btn small" data-x="parse">가져오기</button>
     </div>` : ''}
     <input class="title-input" name="name" placeholder="장소 이름" value="${esc(d.name)}" maxlength="60" required>
@@ -1934,6 +1934,11 @@ function openPlaceEditor(place, preset) {
     photoPicker(root, photos, removed, f.file);
     const redrawPhotos = () => photoPicker(root, photos, removed, f.file);
     let naverPos = null;
+    // 자동 불러오기: 같은 링크를 반복 조회하지 않도록 마지막으로 조회한 링크를 기억합니다 (수정 화면은 기존 링크를 다시 조회하지 않음)
+    const LINK_RE = /naver\.(me|com)|goo\.gl|google\.(com|co\.kr)/;
+    const linkOf = (text) => (String(text).match(/https:\/\/[^\s]+/) || [''])[0];
+    let lastLink = isNew ? '' : linkOf(d.url || '');
+    let fetching = false;
     const fill = (x) => {
       if (x.name) f.name.value = x.name;
       if (x.address) f.address.value = x.address;
@@ -1942,8 +1947,9 @@ function openPlaceEditor(place, preset) {
     };
     // 네이버 장소 정보 서버(Cloudflare)로 상호·주소·연락처·영업시간·사진을 채웁니다
     const fetchNaver = async (text, btn) => {
-      const link = (String(text).match(/https:\/\/[^\s]+/) || [''])[0];
-      if (!CFG.placeApi || !link || !/naver\.(me|com)|goo\.gl|google\.(com|co\.kr)/.test(link)) return false;
+      const link = linkOf(text);
+      if (!CFG.placeApi || !link || !LINK_RE.test(link) || fetching) return false;
+      fetching = true; lastLink = link;
       if (btn) { btn.disabled = true; btn.textContent = '불러오는 중…'; }
       try {
         const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
@@ -1969,7 +1975,7 @@ function openPlaceEditor(place, preset) {
       } catch (e) {
         toast(e.name === 'AbortError' ? '응답이 늦어 중단했어요. 잠시 후 다시 시도해 주세요.' : e.message, 3500);
         return false;
-      } finally { if (btn) { btn.disabled = false; btn.textContent = btn.dataset.x === 'parse' ? '가져오기' : '불러오기'; } }
+      } finally { fetching = false; if (btn) { btn.disabled = false; btn.textContent = btn.dataset.x === 'parse' ? '가져오기' : '불러오기'; } }
     };
     const parseBtn = root.querySelector('[data-x=parse]');
     if (parseBtn) parseBtn.onclick = async () => {
@@ -1979,6 +1985,23 @@ function openPlaceEditor(place, preset) {
     };
     const refetchBtn = root.querySelector('[data-x=refetch]');
     refetchBtn.onclick = () => { if (!f.url.value.trim()) return toast('지도 링크를 먼저 넣어 주세요'); fetchNaver(f.url.value, refetchBtn).then((ok) => { if (!ok && !CFG.placeApi) toast('장소 정보 서버가 아직 연결되지 않았습니다'); }); };
+    // 링크를 붙여 넣거나 입력하면 버튼을 누르지 않아도 자동으로 불러옵니다 (버튼은 다시 불러오기용으로 유지)
+    const autoFetch = (el, run) => {
+      let timer = null;
+      const go = (delay) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          const link = linkOf(el.value);
+          if (!CFG.placeApi || !link || !LINK_RE.test(link) || link === lastLink || fetching) return;
+          run();
+        }, delay);
+      };
+      el.addEventListener('paste', () => go(150));
+      el.addEventListener('input', () => go(900));
+      el.addEventListener('change', () => go(0));
+    };
+    autoFetch(f.url, () => fetchNaver(f.url.value, refetchBtn));
+    if (parseBtn) autoFetch(f.paste, () => parseBtn.onclick());
     if (preset && (preset.name || preset.address || preset.url) && isNew) {
       if (preset.url && CFG.placeApi) fetchNaver(preset.url, refetchBtn);
       else toast('네이버 지도에서 받은 정보를 채웠어요. 확인 후 저장해 주세요.', 3500);
